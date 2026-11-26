@@ -111,9 +111,9 @@ public partial class MainWindow : Window
 
     private void OnProgramWheel(object sender, MouseWheelEventArgs e)
     {
-        if (ProgramPreview.ExtentHeight <= ProgramPreview.ViewportHeight) return;
+        if (sender is not TextBox editor || editor.ExtentHeight <= editor.ViewportHeight) return;
         const double pixelsPerNotch = 32;
-        ProgramPreview.ScrollToVerticalOffset(ProgramPreview.VerticalOffset - e.Delta * pixelsPerNotch / Mouse.MouseWheelDeltaForOneLine);
+        editor.ScrollToVerticalOffset(editor.VerticalOffset - e.Delta * pixelsPerNotch / Mouse.MouseWheelDeltaForOneLine);
         e.Handled = true;
     }
     private async void OnDrop(object sender, DragEventArgs e)
@@ -123,6 +123,11 @@ public partial class MainWindow : Window
         try { await vm.LoadProgramAsync(files[0]); } catch (Exception ex) { vm.Notification = ex.Message; }
     }
     private async void RemoteDoubleClick(object sender, MouseButtonEventArgs e) => await vm.OpenRemoteFolderCommand.ExecuteAsync(null);
+    private async void FocasDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement((DataGrid)sender, e.OriginalSource as DependencyObject) is DataGridRow && vm.OpenFocasEntryCommand.CanExecute(null))
+            await vm.OpenFocasEntryCommand.ExecuteAsync(null);
+    }
     private void OnMachineListWheel(object sender, MouseWheelEventArgs e)
     {
         if (MachineList.Template.FindName("MachineScroller", MachineList) is not ScrollViewer { ScrollableHeight: > 0 } scroller) return;

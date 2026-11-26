@@ -1,13 +1,16 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 
 namespace OpenCnc.Desktop;
 
 internal sealed class StartupSettings : Window
 {
     public bool ConnectAtLaunch { get; private set; }
+    public string FocasLibraryPath { get; private set; } = "";
 
-    public StartupSettings(bool connectAtLaunch)
+    public StartupSettings(bool connectAtLaunch, string focasLibraryPath)
     {
         Title = "Settings · OpenCNC Link";
         Width = 520;
@@ -33,11 +36,29 @@ internal sealed class StartupSettings : Window
         panel.Children.Add(connect);
         var connectionNote = new TextBlock
         {
-            Text = "Startup connections can reserve machines through the shared broker. Set exceptions in a machine profile. Program transfers and legacy COM bridges start manually.",
+            Text = "Shared broker profiles reserve access when sending. Set exceptions for startup connections in each machine profile.",
             TextWrapping = TextWrapping.Wrap
         };
         connectionNote.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         panel.Children.Add(connectionNote);
+
+        panel.Children.Add(new TextBlock { Text = "FANUC FOCAS2 runtime", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) });
+        var runtime = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var library = new TextBox { Text = focasLibraryPath, Margin = new Thickness(0, 0, 8, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(library, "Path to Fwlib64.dll");
+        var browse = new Button { Content = "Browse…", Margin = new Thickness(0) };
+        browse.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog { Title = "Select the FANUC Windows x64 library", Filter = "FANUC x64 runtime|Fwlib64.dll" };
+            if (dialog.ShowDialog(this) == true) library.Text = dialog.FileName;
+        };
+        DockPanel.SetDock(browse, Dock.Right);
+        runtime.Children.Add(browse);
+        runtime.Children.Add(library);
+        panel.Children.Add(runtime);
+        var runtimeNote = new TextBlock { Text = "Choose Fwlib64.dll from your FANUC package. Keep its companion DLLs in the same directory.", TextWrapping = TextWrapping.Wrap };
+        runtimeNote.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        panel.Children.Add(runtimeNote);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
@@ -46,12 +67,16 @@ internal sealed class StartupSettings : Window
         {
             try
             {
+                string path = library.Text.Trim().Trim('"');
+                if (path.Length > 0 && (!Path.IsPathFullyQualified(path) || !Path.GetFileName(path).Equals("Fwlib64.dll", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)))
+                    throw new ArgumentException("Choose the full path to the installed FANUC Fwlib64.dll.");
                 var signIn = option.IsChecked == true;
                 if (signIn != (registered != null)) SignInStartup.SetEnabled(signIn);
                 ConnectAtLaunch = connect.IsChecked == true;
+                FocasLibraryPath = path;
                 DialogResult = true;
             }
-            catch (Exception e) { MessageBox.Show(this, e.Message, "Startup setting", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception e) { MessageBox.Show(this, e.Message, "OpenCNC Link settings", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
         actions.Children.Add(cancel);
         actions.Children.Add(save);

@@ -145,6 +145,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     {
         if (oldValue != null) oldValue.PropertyChanged -= OnSelectedMachinePropertyChanged;
         if (newValue != null) newValue.PropertyChanged += OnSelectedMachinePropertyChanged;
+        ResetFocasBrowser();
         RefreshProgramEditor();
         OnPropertyChanged(nameof(RemoteFilesVisible));
         OnPropertyChanged(nameof(ComPassthroughVisible));
@@ -165,6 +166,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     {
         SendCommand.NotifyCanExecuteChanged();
         DripFeedCommand.NotifyCanExecuteChanged();
+        RefreshFocasCommands();
     }
 
     private void RefreshProgramEditor()
@@ -209,7 +211,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     {
         if ((SelectedTab == 1 && !RemoteFilesVisible) ||
             (SelectedTab is >= 2 and <= 4 && !AdvancedMode) ||
-            (SelectedTab == 5 && !ComPassthroughVisible)) SelectedTab = 0;
+            (SelectedTab == 5 && !ComPassthroughVisible) ||
+            (SelectedTab == FocasTab && !FocasBrowserVisible)) SelectedTab = 0;
     }
     partial void OnSelectedProgramChanged(LibraryEntry? value) { if (value != null) _ = Guard(() => LoadProgramAsync(value.FullPath)); }
     partial void OnMonitorPayloadChanged(bool value) { foreach (var m in Machines) if (m.Session != null) m.Session.MonitorPayload = value; }
@@ -250,6 +253,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         }
         if (m == SelectedMachine)
         {
+            ResetFocasBrowser();
             RefreshProgramEditor();
             LibraryPath = m.Profile.LibraryPath;
             await ScanLibraryAsync();
@@ -339,7 +343,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
                 m.Status = "Checking CNC file access";
                 try
                 {
-                    await NativeProgramTransfer.Create(m.Profile).ProbeAsync(operationToken);
+                    await CreateNativeTransfer(m.Profile).ProbeAsync(operationToken);
                     m.Status = "CNC file service available";
                     m.LastConnection = DateTime.Now.ToString("g");
                     m.Detail = "Native file service responded. A connection is opened for each program transfer.";
@@ -351,6 +355,11 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
                     throw;
                 }
             }, token);
+            if (showRemoteFiles && SelectedMachine == m && FocasBrowserVisible)
+            {
+                SelectedTab = FocasTab;
+                await BrowseFocasAsync(m, FocasFolder);
+            }
             return;
         }
         if (m.Profile.Connection == ConnectionKind.Ftp)
@@ -532,7 +541,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     private bool CanSendProgram() => SelectedMachine is { Busy: false, InterventionNeeded: false, ProgramLoading: false, Document: not null };
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanSendProgram))] private Task SendAsync() => Guard(() => StartSendAsync(false));
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanSendProgram))] private Task DripFeedAsync() => Guard(() => StartSendAsync(true));
-    private async Task StartSendAsync(bool dnc)
+    private async Task StartSendAsync(bool dnc, string? focasDestination = null)
     {
         var m = RequireMachine(); RequireIdle(m); RequireAcknowledged(m);
         if (m.ProgramLoading || m.Document is not { } document) throw new InvalidOperationException("Open a program for this machine first.");
@@ -541,15 +550,19 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         if (dnc && fileConnection) throw new InvalidOperationException("Use Send program for this file-transfer connection. DNC drip-feed is available on raw serial profiles.");
         if (dnc && !m.Profile.DncCommissioned) throw new InvalidOperationException("DNC requires recorded commissioning for this control and exact connection settings. See the DNC guide.");
         if (!fileConnection && !m.Profile.UsesSharedBroker && m.Session?.State != ConnectionState.Connected) throw new InvalidOperationException("Connect before sending.");
-        if (m.Profile.Connection == ConnectionKind.FanucFocas && MessageBox.Show($"Copy this program into {m.Profile.Name}'s CNC memory? Verify its O-number is unused and the control is ready for a file transfer.", "FANUC program upload", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (m.Profile.Connection == ConnectionKind.FanucFocas)
+        {
+            string target = focasDestination ?? "the control's current program folder";
+            if (MessageBox.Show($"Copy this program to {target} on {m.Profile.Name}? Verify the O-number and confirm the control is ready for a file transfer.", "FANUC program upload", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        }
         var text = m.DraftText ?? document.Text;
         var remoteDirectory = RemoteDirectory;
         m.Percent = 0;
         m.CurrentProgram = Path.GetFileName(document.Path);
         m.LatestMetrics = null;
-        await RunOperationAsync(m, token => SendOperationAsync(m, document, text, remoteDirectory, dnc, token));
+        await RunOperationAsync(m, token => SendOperationAsync(m, document, text, remoteDirectory, focasDestination, dnc, token));
     }
-    private async Task SendOperationAsync(MachineItem m, ProgramDocument document, string text, string remoteDirectory, bool dnc, CancellationToken token)
+    private async Task SendOperationAsync(MachineItem m, ProgramDocument document, string text, string remoteDirectory, string? focasDestination, bool dnc, CancellationToken token)
     {
         string source = document.Path;
         bool temporaryLease = false;
@@ -561,9 +574,26 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             var inspection = await ProgramFiles.InspectAsync(snapshot, m.Profile, token); sha = inspection.Sha256; m.ProgramLength = inspection.Length;
             if (m.Profile.UsesNativeProgramFiles)
             {
-                MarkTransferStarted(m);
                 m.Status = "Copying program to CNC";
-                await NativeProgramTransfer.Create(m.Profile).UploadAsync(snapshot, Path.GetFileName(source), token);
+                var adapter = CreateNativeTransfer(m.Profile);
+                if (focasDestination != null && adapter is FocasProgramTransfer focas)
+                {
+                    bool startedWrite = false;
+                    try
+                    {
+                        await focas.UploadToMemoryFolderAsync(snapshot, focasDestination, token, () =>
+                        {
+                            store.SetSetting("interrupted:" + m.Profile.Id, "true");
+                            startedWrite = true;
+                        });
+                    }
+                    finally { if (startedWrite) m.InterventionNeeded = true; }
+                }
+                else
+                {
+                    MarkTransferStarted(m);
+                    await adapter.UploadAsync(snapshot, Path.GetFileName(source), token);
+                }
                 m.Percent = 100;
                 result = new(TransferState.LocalTransmissionComplete, inspection.Length, null,
                     m.Profile.Connection == ConnectionKind.FanucFocas
@@ -663,12 +693,12 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             await RefreshHistoryAsync();
         }
     });
-    private async Task ReceiveNativeProgramAsync(MachineItem machine)
+    private async Task ReceiveNativeProgramAsync(MachineItem machine, FocasDirectoryEntry? entry = null)
     {
         bool fanuc = machine.Profile.Connection == ConnectionKind.FanucFocas;
-        string? target = TextPrompt.Ask("Receive CNC program", fanuc ? "Program number, for example O1001" : "Program filename in the configured iTNC folder", "", "Choose destination…");
+        string? target = entry?.Name ?? TextPrompt.Ask("Receive CNC program", fanuc ? "Program number, for example O1001" : "Program filename in the configured iTNC folder", "", "Choose destination…");
         if (string.IsNullOrWhiteSpace(target)) return;
-        var dialog = new SaveFileDialog { FileName = fanuc ? "fanuc-program.nc" : Path.GetFileName(target), Filter = "All files|*.*" };
+        var dialog = new SaveFileDialog { FileName = fanuc ? entry == null ? "fanuc-program.nc" : Path.ChangeExtension(entry.Name, ".nc") : Path.GetFileName(target), Filter = "All files|*.*" };
         if (dialog.ShowDialog() != true) return;
         machine.StartupHandled = true;
         machine.CurrentProgram = target;
@@ -681,7 +711,10 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             machine.Status = "Receiving CNC program";
             try
             {
-                await NativeProgramTransfer.Create(machine.Profile).DownloadAsync(target, dialog.FileName, token);
+                var adapter = CreateNativeTransfer(machine.Profile);
+                if (entry != null && adapter is FocasProgramTransfer focas)
+                    await focas.DownloadMemoryProgramAsync(entry, dialog.FileName, token);
+                else await adapter.DownloadAsync(target, dialog.FileName, token);
                 count = new FileInfo(dialog.FileName).Length;
                 state = "DownloadComplete";
                 detail = "CNC program saved locally.";
@@ -842,11 +875,12 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand] private void ToggleMode() => AdvancedMode = !AdvancedMode;
     [RelayCommand] private void Settings() => _ = Guard(() =>
     {
-        var startup = new StartupSettings(ConnectAtLaunch) { Owner = Application.Current.MainWindow, Icon = Application.Current.MainWindow.Icon };
+        var startup = new StartupSettings(ConnectAtLaunch, store.GetSetting(FocasLibrarySetting)) { Owner = Application.Current.MainWindow, Icon = Application.Current.MainWindow.Icon };
         if (startup.ShowDialog() == true)
         {
             ConnectAtLaunch = startup.ConnectAtLaunch;
             store.SetSetting("connect-at-launch", ConnectAtLaunch ? "true" : "false");
+            store.SetSetting(FocasLibrarySetting, startup.FocasLibraryPath);
         }
         return Task.CompletedTask;
     });

@@ -11,9 +11,9 @@ public interface INativeProgramTransfer
 
 public static class NativeProgramTransfer
 {
-    public static INativeProgramTransfer Create(MachineProfile profile) => profile.Connection switch
+    public static INativeProgramTransfer Create(MachineProfile profile, string? focasLibrary = null) => profile.Connection switch
     {
-        ConnectionKind.FanucFocas => new FocasProgramTransfer(profile, Environment.GetEnvironmentVariable("OPENCNC_FOCAS_DLL")),
+        ConnectionKind.FanucFocas => new FocasProgramTransfer(profile, focasLibrary ?? Environment.GetEnvironmentVariable("OPENCNC_FOCAS_DLL")),
         ConnectionKind.HeidenhainLsv2 => new Lsv2ProgramTransfer(profile, Environment.GetEnvironmentVariable("OPENCNC_LSV2_PYTHON")),
         _ => throw new ArgumentException("Select a native CNC file-transfer profile.")
     };

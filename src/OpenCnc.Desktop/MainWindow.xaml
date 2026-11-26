@@ -174,6 +174,55 @@
       </StackPanel>
      </ScrollViewer>
     </TabItem>
+    <TabItem Header="CNC memory" Visibility="{Binding FocasBrowserVisible, Converter={StaticResource ShowWhenTrue}}">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,10">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Up" Command="{Binding GoUpFocasCommand}"/>
+        <Button Content="Refresh" Command="{Binding RefreshFocasDirectoryCommand}" Margin="0"/>
+       </StackPanel>
+       <TextBox Text="{Binding FocasFolder, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="CNC memory folder" FontFamily="Consolas" Margin="0,0,8,0"/>
+      </DockPanel>
+      <Grid Grid.Row="1">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="218"/><ColumnDefinition Width="12"/><ColumnDefinition Width="7*" MinWidth="245"/></Grid.ColumnDefinitions>
+       <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <DataGrid ItemsSource="{Binding FocasEntries}" SelectedItem="{Binding SelectedFocasEntry}" IsReadOnly="True" SelectionMode="Single" MouseDoubleClick="FocasDoubleClick" AutomationProperties.Name="CNC program directory">
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+          <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="104"/>
+          <DataGridTextColumn Header="Bytes" Binding="{Binding Size, StringFormat={}{0:N0}}" Width="68"/>
+         </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Grid.Row="1" Text="{Binding FocasDirectoryStatus}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+       </Grid>
+       <Grid Grid.Column="2">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,6">
+         <TextBlock Text="{Binding FocasPreviewStatus}" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding SelectedFocasEntry.Comment}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedFocasEntry.Comment}"/>
+        </StackPanel>
+        <TextBox Grid.Row="1" Text="{Binding FocasPreview, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" PreviewMouseWheel="OnProgramWheel" AutomationProperties.Name="CNC program preview"/>
+       </Grid>
+      </Grid>
+      <Grid Grid.Row="2" Margin="0,12,0,0">
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <WrapPanel>
+        <Button Content="Open / Preview" Command="{Binding OpenFocasEntryCommand}"/>
+        <Button Content="Save to PC…" Command="{Binding SaveFocasProgramCommand}"/>
+        <Button Content="Cancel operation" Command="{Binding CancelCommand}"/>
+       </WrapPanel>
+       <DockPanel Grid.Row="1" Margin="0,6,0,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+         <Button Content="Choose PC program…" Command="{Binding ChooseProgramCommand}"/>
+         <Button Content="Send to this folder" Command="{Binding SendToFocasFolderCommand}" Style="{StaticResource PrimaryButton}" Margin="0"/>
+        </StackPanel>
+        <TextBox Text="{Binding ProgramPath}" IsReadOnly="True" AutomationProperties.Name="PC program selected for transfer" Margin="0,0,8,0"/>
+       </DockPanel>
+      </Grid>
+     </Grid>
+    </TabItem>
     </TabControl>
    </Grid>
   </Grid>

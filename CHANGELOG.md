@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 — 2026-11-26 — Experimental
+
+- Browse FANUC CNC memory folders and preview or save selected programs by their full CNC path.
+- Send new O-number programs to the viewed folder. Check for an existing O-number before sending.
+- Choose the Windows x64 FANUC runtime DLL in Settings.
+
 ## 0.1.7 — 2026-11-26 — Experimental
 
 - Keep an independent program and edit buffer for each machine. Apply the configured file types when opening and sending.

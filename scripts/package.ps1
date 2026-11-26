@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.7', [string]$NsisCompiler = '', [switch]$SkipTests)
+param([string]$Version = '0.1.8', [string]$NsisCompiler = '', [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Version must be a semantic version such as 0.1.0 or 0.1.0-beta.1.' }
 $root = Split-Path $PSScriptRoot -Parent

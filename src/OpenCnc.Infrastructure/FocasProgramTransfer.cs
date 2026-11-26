@@ -6,7 +6,7 @@ using OpenCnc.Core;
 
 namespace OpenCnc.Infrastructure;
 
-public sealed class FocasProgramTransfer : INativeProgramTransfer
+public sealed partial class FocasProgramTransfer : INativeProgramTransfer
 {
     private const short BufferFull = 10;
     private const int MaxProgramBytes = 32 * 1024 * 1024;
@@ -16,8 +16,10 @@ public sealed class FocasProgramTransfer : INativeProgramTransfer
     public FocasProgramTransfer(MachineProfile profile, string? libraryPath) : this(profile, () =>
     {
         if (string.IsNullOrWhiteSpace(libraryPath) || !Path.IsPathFullyQualified(libraryPath) || !File.Exists(libraryPath))
-            throw new InvalidOperationException("Install FANUC's x64 FOCAS2 library and set OPENCNC_FOCAS_DLL to the full path of Fwlib64.dll, then reopen the app.");
-        return new Session(libraryPath, profile);
+            throw new InvalidOperationException("Install FANUC's Windows x64 FOCAS2 package, then select its Fwlib64.dll in OpenCNC Link Settings.");
+        try { return new Session(libraryPath, profile); }
+        catch (BadImageFormatException ex) { throw new IOException("OpenCNC Link requires the Windows x64 FOCAS2 DLLs.", ex); }
+        catch (DllNotFoundException ex) { throw new IOException("FOCAS2 could not load. Keep Fwlib64.dll with the matching Ethernet and control-series DLLs from its package.", ex); }
     }) { }
 
     internal FocasProgramTransfer(MachineProfile profile, Func<IFocasProgramSession> open)
@@ -28,13 +30,20 @@ public sealed class FocasProgramTransfer : INativeProgramTransfer
 
     public Task ProbeAsync(CancellationToken token) => RunAsync(_ => { }, token);
 
-    public async Task UploadAsync(string source, string name, CancellationToken token)
+    public Task UploadAsync(string source, string name, CancellationToken token) => UploadProgramAsync(source, null, token);
+
+    private async Task UploadProgramAsync(string source, string? folder, CancellationToken token, Action? beforeWrite = null)
     {
         var bytes = await ReadProgramAsync(source, token);
-        ValidateProgram(bytes);
+        int number = ValidateProgram(bytes);
         await RunAsync(session =>
         {
-            Check(session.StartWrite(), "start program upload");
+            var folderSession = folder == null ? null : RequireFolders(session);
+            if (folderSession != null && ReadDirectory(folderSession, folder!, token).Any(entry => TryProgramNumber(entry.Name) == number && !entry.IsDirectory))
+                throw new IOException($"Program O{number} already exists in {folder}.");
+            token.ThrowIfCancellationRequested();
+            beforeWrite?.Invoke();
+            Check(folderSession == null ? session.StartWrite() : folderSession.StartFolderWrite(folder!), "start program upload");
             var chunk = new byte[4096];
             int offset = 0;
             var progress = Stopwatch.StartNew();
@@ -44,7 +53,7 @@ public sealed class FocasProgramTransfer : INativeProgramTransfer
                 int length = Math.Min(bytes.Length - offset, chunk.Length);
                 bytes.AsSpan(offset, length).CopyTo(chunk);
                 int accepted = length;
-                short result = session.Write(ref accepted, chunk);
+                short result = folderSession == null ? session.Write(ref accepted, chunk) : folderSession.WriteFolderProgram(ref accepted, chunk);
                 if (result == BufferFull) { WaitForBuffer(progress, token); continue; }
                 Check(result, "write program data");
                 if (accepted < 0 || accepted > length) throw new IOException("FOCAS returned an invalid write count.");
@@ -54,53 +63,80 @@ public sealed class FocasProgramTransfer : INativeProgramTransfer
             }
             token.ThrowIfCancellationRequested();
             // Finalization can report rejection after the last data block was accepted.
-            Check(session.EndWrite(), "finalize program upload");
+            Check(folderSession == null ? session.EndWrite() : folderSession.EndFolderWrite(), "finalize program upload");
         }, token);
     }
 
     public async Task DownloadAsync(string target, string destination, CancellationToken token)
     {
-        var match = Regex.Match(target.Trim(), @"\A[Oo]?([0-9]{1,8})\z", RegexOptions.CultureInvariant);
-        if (!match.Success || !int.TryParse(match.Groups[1].Value, out int number) || number == 0)
-            throw new ArgumentException("Enter one FANUC program number, for example O1001.");
+        var number = TryProgramNumber(target.Trim()) ?? throw new ArgumentException("Enter one FANUC program number, for example O1001.");
+        await SaveProgramAsync(destination, number, token, (session, output) =>
+        {
+            Check(session.StartRead(number), "request program");
+            ReadProgram(session.Read, session.EndRead, output, MaxProgramBytes, false, token);
+        });
+    }
 
+    private async Task SaveProgramAsync(string destination, int? number, CancellationToken token, Action<IFocasProgramSession, Stream> readProgram)
+    {
         string partial = destination + ".partial-" + Guid.NewGuid().ToString("N");
         if (File.Exists(destination)) throw new IOException("Choose a new local filename.");
         await RunAsync(session =>
         {
-            Check(session.StartRead(number), "request program");
-            var buffer = new byte[4096];
-            var progress = Stopwatch.StartNew();
             using var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            byte last = 0;
-            int delimiters = 0;
-            while (true)
-            {
-                token.ThrowIfCancellationRequested();
-                int count = buffer.Length;
-                short result = session.Read(ref count, buffer);
-                if (result == BufferFull) { WaitForBuffer(progress, token); continue; }
-                Check(result, "read program data");
-                if (count < 0 || count > buffer.Length || output.Length + count > MaxProgramBytes)
-                    throw new IOException("FOCAS returned invalid or oversized program data.");
-                if (count == 0) { WaitForBuffer(progress, token); continue; }
-                for (int i = 0; i < count; i++)
-                {
-                    byte value = buffer[i];
-                    if (value == '%') delimiters++;
-                    if (value is not (9 or 10 or 13 or 32)) last = value;
-                }
-                output.Write(buffer, 0, count);
-                if (last == '%' && delimiters >= 2) break;
-                progress.Restart();
-            }
-            Check(session.EndRead(), "finalize program download");
+            readProgram(session, output);
         }, token);
         token.ThrowIfCancellationRequested();
-        if (ValidateProgram(await ReadProgramAsync(partial, token)) != number)
+        int returned = ValidateProgram(await ReadProgramAsync(partial, token));
+        if (number != null && returned != number)
             throw new IOException("The CNC returned a different O-number. The downloaded data was retained as a partial file.");
         File.Move(partial, destination, false);
     }
+
+    private delegate short ReadChunk(ref int count, byte[] bytes);
+
+    private bool ReadProgram(ReadChunk read, Func<short> finish, Stream output, int limit, bool preview, CancellationToken token)
+    {
+        var bytes = new byte[4096];
+        var progress = Stopwatch.StartNew();
+        byte last = 0;
+        int delimiters = 0;
+        Exception? failure = null;
+        try
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                int count = bytes.Length;
+                short result = read(ref count, bytes);
+                if (result == BufferFull) { WaitForBuffer(progress, token); continue; }
+                Check(result, "read program data");
+                if (count < 0 || count > bytes.Length || (!preview && output.Length + count > limit))
+                    throw new IOException("FOCAS returned invalid or oversized program data.");
+                if (count == 0) { WaitForBuffer(progress, token); continue; }
+                int retained = (int)Math.Min(count, limit - output.Length);
+                for (int i = 0; i < retained; i++)
+                {
+                    byte value = bytes[i];
+                    if (value == '%') delimiters++;
+                    if (value is not (9 or 10 or 13 or 32)) last = value;
+                }
+                output.Write(bytes, 0, retained);
+                if (last == '%' && delimiters >= 2 && retained == count) return false;
+                if (preview && output.Length == limit) return true;
+                progress.Restart();
+            }
+        }
+        catch (Exception ex) { failure = ex; throw; }
+        finally
+        {
+            try { Check(finish(), "finalize program download"); }
+            catch when (failure != null) { }
+        }
+    }
+
+    private static int? TryProgramNumber(string name) =>
+        Regex.IsMatch(name, @"\A[Oo]?[0-9]{1,8}\z", RegexOptions.CultureInvariant) && int.TryParse(name.TrimStart('O', 'o'), out int number) && number > 0 ? number : null;
 
     private Task RunAsync(Action<IFocasProgramSession> operation, CancellationToken token) => Task.Run(() =>
     {
@@ -150,7 +186,7 @@ public sealed class FocasProgramTransfer : INativeProgramTransfer
     }
 
     // FOCAS handles are opened, used and freed on the same worker thread. Windows C long is 32 bit.
-    private sealed class Session : IFocasProgramSession
+    private sealed partial class Session : IFocasProgramSession, IFocasProgramFolderSession
     {
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate short Connect([MarshalAs(UnmanagedType.LPStr)] string host, ushort port, int timeout, out ushort handle);

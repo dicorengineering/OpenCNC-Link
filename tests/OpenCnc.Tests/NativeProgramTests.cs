@@ -55,6 +55,102 @@ public class NativeProgramTests
         }
     }
 
+    [Fact]
+    public async Task FocasDirectoryReadsEveryPageAndMarksRestrictedFiles()
+    {
+        var rows = Enumerable.Range(1, 34).Select(number => new FocasFolderItem(1, 120, 0, $"O{number:D4}", "Fixture")).ToList();
+        rows.Add(new(0, 0, 0, "USER", ""));
+        rows.Add(new(1, 15, 8, "DATA", "Non-program data"));
+        var session = new FocasFixture { Entries = rows.ToArray() };
+        var adapter = new FocasProgramTransfer(FanucProfile(), () => session);
+
+        var listed = await adapter.ListMemoryAsync(FocasProgramTransfer.MemoryRoot, default);
+
+        Assert.Equal(36, listed.Count);
+        Assert.Equal([0, 16, 32], session.DirectoryOffsets);
+        Assert.Equal("//CNC_MEM/USER/", listed[0].FullPath);
+        Assert.True(listed[0].IsDirectory);
+        Assert.False(Assert.Single(listed, entry => entry.Name == "DATA").CanOpen);
+    }
+
+    [Fact]
+    public async Task FocasPreviewUsesTheExactFolderPathAndClosesTheRead()
+    {
+        const string path = "//CNC_MEM/USER/PATH2/O1001";
+        var session = new FocasFixture { Returned = "%\nO1001\nM30\n%"u8.ToArray() };
+        var adapter = new FocasProgramTransfer(FanucProfile(), () => session);
+        var program = new FocasDirectoryEntry("O1001", path, false, 13, "", true);
+
+        var preview = await adapter.PreviewMemoryProgramAsync(program, default);
+
+        Assert.Equal(path, session.ReadPath);
+        Assert.False(preview.Truncated);
+        Assert.Contains("O1001", preview.Text);
+        Assert.True(session.ReadFinished);
+        Assert.True(session.Closed);
+    }
+
+    [Fact]
+    public async Task FocasFolderUploadChecksDuplicatesBeforeWriting()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, "%\nO1001\nM30\n%\n");
+            var session = new FocasFixture { Entries = [new(1, 80, 0, "O00001001", "Existing")] };
+            var adapter = new FocasProgramTransfer(FanucProfile(), () => session);
+            bool marked = false;
+            await Assert.ThrowsAsync<IOException>(() => adapter.UploadToMemoryFolderAsync(path, "//CNC_MEM/USER/PATH1/", default, () => marked = true));
+            Assert.False(marked);
+            Assert.Null(session.WritePath);
+            Assert.Empty(session.Written);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task FocasFolderUploadSendsTheConfirmedFolderAndExactBytes()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            const string folder = "//CNC_MEM/USER/PATH2/";
+            var bytes = "%\nO1001\nM30\n%\n"u8.ToArray();
+            await File.WriteAllBytesAsync(path, bytes);
+            var session = new FocasFixture();
+            var adapter = new FocasProgramTransfer(FanucProfile(), () => session);
+            await adapter.UploadToMemoryFolderAsync(path, folder, default, () => Assert.Null(session.WritePath));
+            Assert.Equal(folder, session.WritePath);
+            Assert.Equal(bytes, session.Written);
+            Assert.True(session.Closed);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task FocasPreviewHonorsProtectionReportedAtFinalization()
+    {
+        const string path = "//CNC_MEM/USER/PATH1/O9001";
+        var fixture = new FocasFixture { Returned = "%\n%\n"u8.ToArray(), ReadCompletionCode = 7 };
+        var adapter = new FocasProgramTransfer(FanucProfile(), () => fixture);
+        var program = new FocasDirectoryEntry("O9001", path, false, 4, "", true);
+
+        var failure = await Assert.ThrowsAsync<IOException>(() => adapter.PreviewMemoryProgramAsync(program, default));
+
+        Assert.Contains("status 7", failure.Message);
+        Assert.True(fixture.Closed);
+    }
+
+    [Theory]
+    [InlineData("//DATA_SV/PC/")]
+    [InlineData("//CNC_MEM/USER/../")]
+    [InlineData("//CNC_MEM/USER/O1001")]
+    public async Task FocasDirectoryRejectsPathsOutsideTheMemoryBrowser(string path)
+    {
+        var adapter = new FocasProgramTransfer(FanucProfile(), () => throw new InvalidOperationException("The SDK should not open."));
+        await Assert.ThrowsAsync<ArgumentException>(() => adapter.ListMemoryAsync(path, default));
+    }
+
     [Theory]
     [InlineData(@"PLC:\", "O1001.H")]
     [InlineData(@"TNC:\jobs\..\", "O1001.H")]
@@ -68,13 +164,19 @@ public class NativeProgramTests
 
     private static MachineProfile FanucProfile() => new() { Connection = ConnectionKind.FanucFocas, Host = "127.0.0.1", Port = 8193 };
 
-    private sealed class FocasFixture : IFocasProgramSession
+    private sealed class FocasFixture : IFocasProgramSession, IFocasProgramFolderSession
     {
         public List<byte> Written { get; } = [];
         public byte[] Returned { get; init; } = [];
         public short WriteCompletionCode { get; init; }
+        public short ReadCompletionCode { get; init; }
         public bool Closed { get; private set; }
         public int StallCount { get; private set; }
+        public FocasFolderItem[] Entries { get; init; } = [];
+        public List<int> DirectoryOffsets { get; } = [];
+        public string? ReadPath { get; private set; }
+        public string? WritePath { get; private set; }
+        public bool ReadFinished { get; private set; }
         private int readOffset;
 
         public short StartWrite() => 0;
@@ -95,7 +197,20 @@ public class NativeProgramTests
             readOffset += count;
             return 0;
         }
-        public short EndRead() => 0;
+        public short EndRead() { ReadFinished = true; return ReadCompletionCode; }
+        public short CountDirectory(string folder, out int total) { total = Entries.Length; return 0; }
+        public short ReadDirectory(string folder, short offset, short capacity, out FocasFolderItem[] page)
+        {
+            DirectoryOffsets.Add(offset);
+            page = Entries.Skip(offset).Take(capacity).ToArray();
+            return 0;
+        }
+        public short StartFolderRead(string path) { ReadPath = path; return 0; }
+        public short ReadFolderProgram(ref int count, byte[] bytes) => Read(ref count, bytes);
+        public short EndFolderRead() => EndRead();
+        public short StartFolderWrite(string path) { WritePath = path; return 0; }
+        public short WriteFolderProgram(ref int count, byte[] bytes) => Write(ref count, bytes);
+        public short EndFolderWrite() => EndWrite();
         public void Dispose() => Closed = true;
     }
 }

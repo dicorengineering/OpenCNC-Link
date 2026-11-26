@@ -2,7 +2,7 @@
 
 An open-source Windows desktop application for native TCP-to-RS232, physical serial, program transfer, experimental DNC, and FTP/FTPS. No virtual COM driver, Vircom, or SerialLoom is needed for the direct TCP workflow.
 
-**Version 0.1.7 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
+**Version 0.1.8 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
 
 > **AI-GENERATED SOFTWARE — NOT INDEPENDENTLY AUDITED**
 >
