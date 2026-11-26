@@ -1,0 +1,131 @@
+<Window x:Class="OpenCnc.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="OpenCNC Link" Width="1440" Height="960" MinWidth="1000" MinHeight="590" Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" AllowDrop="True" Drop="OnDrop">
+ <Window.InputBindings><KeyBinding Key="O" Modifiers="Control" Command="{Binding ChooseProgramCommand}"/><KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SendCommand}"/><KeyBinding Key="Escape" Command="{Binding CancelCommand}"/><KeyBinding Key="F5" Command="{Binding RefreshLibraryCommand}"/></Window.InputBindings>
+ <Window.Resources><BooleanToVisibilityConverter x:Key="ShowWhenTrue"/></Window.Resources>
+ <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,16">
+ <Grid Height="{Binding ViewportHeight, ElementName=DashboardScroll}" MinHeight="655">
+  <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Orientation="Horizontal"><Border Background="{DynamicResource Accent}" Width="38" Height="38" CornerRadius="7" VerticalAlignment="Top" Margin="0,2,13,0"><TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="22" Foreground="{DynamicResource AccentText}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><StackPanel><TextBlock Text="OpenCNC Link" FontSize="25" FontWeight="SemiBold"/><TextBlock Text="CNC COMMUNICATIONS  /  WORKSPACE" FontSize="10" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/></StackPanel></StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+    <Button Content="Import profiles" Command="{Binding ImportProfilesCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
+    <Button Content="Export profiles" Command="{Binding ExportProfilesCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
+    <Button Content="{Binding ModeSwitchLabel}" Command="{Binding ToggleModeCommand}"/>
+    <Button Content="Light / dark" Command="{Binding ToggleThemeCommand}"/>
+    <Button Content="Settings" Command="{Binding SettingsCommand}"/><Button Content="About" Command="{Binding AboutCommand}" Margin="0"/>
+   </StackPanel>
+  </Grid>
+  <Border Grid.Row="1" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,14"><TextBlock Text="{Binding Notification}" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" MaxHeight="56" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notification}"/></Border>
+  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="276" MinWidth="220" MaxWidth="380"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*" MinWidth="635"/></Grid.ColumnDefinitions>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="{StaticResource MachineScrollGutter}"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Content="+ Add" Style="{StaticResource PrimaryButton}" Command="{Binding AddMachineCommand}" VerticalAlignment="Center" Margin="0"/><StackPanel><TextBlock Text="Machines" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="{Binding MachineCount}" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/></StackPanel></DockPanel>
+    <TextBox Grid.Row="1" Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search by machine, manufacturer, model or group" AutomationProperties.Name="Search machines" Margin="0,0,0,4"/>
+    <CheckBox Grid.Row="2" Content="Group by department / location" IsChecked="{Binding GroupMachines}"/>
+    <ListBox x:Name="MachineList" Grid.Row="3" Grid.ColumnSpan="2" ItemsSource="{Binding MachineView}" SelectedItem="{Binding SelectedMachine}"
+             Template="{StaticResource MachineListBox}" PreviewMouseWheel="OnMachineListWheel" AutomationProperties.Name="Machines"
+             VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+             VirtualizingPanel.IsVirtualizingWhenGrouping="True">
+     <ListBox.GroupStyle>
+      <GroupStyle ContainerStyle="{StaticResource MachineGroup}">
+       <GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" Margin="0,5,0,8"/></DataTemplate></GroupStyle.HeaderTemplate>
+      </GroupStyle>
+     </ListBox.GroupStyle>
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <StackPanel>
+        <DockPanel><TextBlock DockPanel.Dock="Right" Text="&#xE774;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" Margin="8,2,0,0"/>
+         <TextBlock Text="{Binding Profile.Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Profile.Name}"/>
+        </DockPanel>
+        <TextBlock Foreground="{DynamicResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+         <TextBlock.Text><MultiBinding StringFormat="{}{0} · {1}"><Binding Path="Profile.Manufacturer"/><Binding Path="Profile.Model"/></MultiBinding></TextBlock.Text>
+         <TextBlock.ToolTip><Binding Path="Text" RelativeSource="{RelativeSource Self}"/></TextBlock.ToolTip>
+        </TextBlock>
+        <TextBlock Text="{Binding Profile.Endpoint}" ToolTip="{Binding Profile.Endpoint}" FontFamily="Consolas" Margin="0,8,0,3" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
+        <StackPanel x:Name="MachineTransfer">
+         <ProgressBar Value="{Binding Percent}" Maximum="100" Margin="0,8,0,5"/>
+         <TextBlock Text="{Binding CurrentProgram}" Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentProgram}"/>
+        </StackPanel>
+       </StackPanel>
+       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding CurrentProgram}" Value="No active program"><Setter TargetName="MachineTransfer" Property="Visibility" Value="Collapsed"/></DataTrigger>
+       </DataTemplate.Triggers>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+    <StackPanel Grid.Row="4" Margin="0,12,0,0">
+     <Button Content="Edit machine" Command="{Binding EditMachineCommand}" Margin="0" Visibility="{Binding BasicMode, Converter={StaticResource ShowWhenTrue}}"/>
+     <Grid Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Button Content="Edit" Command="{Binding EditMachineCommand}" Margin="0"/>
+      <Button Grid.Column="2" Content="Copy" Command="{Binding DuplicateMachineCommand}" Margin="0"/>
+      <Button Grid.Column="4" Content="Remove" Command="{Binding RemoveMachineCommand}" Margin="0"/>
+     </Grid>
+     <Button Content="Add simulator profile" Command="{Binding AddSimulatorCommand}" Margin="0,8,0,0" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
+    </StackPanel>
+   </Grid>
+   <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Background="Transparent" ToolTip="Drag to resize machine list" AutomationProperties.Name="Resize machine list"/>
+   <Grid Grid.Column="2"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="7" Padding="16,12" Margin="0,0,0,12">
+     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="Connect" Command="{Binding ConnectCommand}"/><Button Content="Reconnect" Command="{Binding ReconnectCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Disconnect" Command="{Binding DisconnectCommand}" Margin="0"/></StackPanel><StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding SelectedMachine.Profile.Name, FallbackValue=Select a machine}" FontSize="23" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding SelectedMachine.Profile.ConnectionLabel}" Foreground="{DynamicResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/></StackPanel></DockPanel>
+      <WrapPanel Grid.Row="1" Margin="0,9,0,6"><TextBlock Text="{Binding SelectedMachine.Status}" Foreground="{DynamicResource Accent}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Profile.Endpoint}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Profile.Framing}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Owner}" Foreground="{DynamicResource Muted}"/></WrapPanel>
+      <TextBlock Grid.Row="2" Text="{Binding SelectedMachine.Detail}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
+     </Grid>
+    </Border>
+    <Grid Grid.Row="1" Margin="0,0,0,12" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <StackPanel><TextBlock Text="LOCAL TRANSMISSION" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Text="{Binding ByteSummary}" FontSize="16" Margin="0,5,0,0"/></StackPanel>
+     <StackPanel Grid.Column="1"><TextBlock Text="THROUGHPUT" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Text="{Binding RateSummary}" FontSize="16" Margin="0,5,0,0"/></StackPanel>
+     <StackPanel Grid.Column="2"><TextBlock Text="SERIAL BACKLOG · ESTIMATE" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Text="{Binding BacklogSummary}" FontSize="16" Margin="0,5,0,0"/></StackPanel>
+     <StackPanel Grid.Column="3"><TextBlock Text="CNC ACKNOWLEDGMENT" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Text="Not available" FontSize="16" Foreground="{DynamicResource Warning}" Margin="0,5,0,0"/></StackPanel>
+    </Grid>
+    <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
+     <TabItem Header="Program &amp; transfer"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding ChooseProgramCommand}" Margin="0"/><TextBox Text="{Binding ProgramPath}" IsReadOnly="True" VerticalContentAlignment="Center" ToolTip="Drop a program here or press Ctrl+O" Margin="0,0,8,0"/></DockPanel>
+      <DockPanel Grid.Row="1">
+       <Grid DockPanel.Dock="Left" Width="185" Margin="0,0,12,0" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><DockPanel Margin="0,0,0,8"><Button Content="Folder…" Command="{Binding ChooseLibraryCommand}"/><Button Content="Refresh" Command="{Binding RefreshLibraryCommand}"/></DockPanel><TextBox Grid.Row="1" Text="{Binding ProgramSearch, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search filenames in the chosen folder" AutomationProperties.Name="Search programs" Margin="0,0,0,8"/><ListBox Grid.Row="2" ItemsSource="{Binding ProgramView}" SelectedItem="{Binding SelectedProgram}"><ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Size, StringFormat={}{0:N0} bytes}" FontSize="11" Foreground="{DynamicResource Muted}"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></Grid>
+       <RichTextBox x:Name="ProgramPreview" IsReadOnly="True" Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="10" FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"/>
+      </DockPanel>
+      <TextBlock Grid.Row="2" Text="{Binding ProgramSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,10,0,10" MaxHeight="51" TextTrimming="CharacterEllipsis" ToolTip="{Binding ProgramSummary}"/>
+      <StackPanel Grid.Row="3">
+       <ProgressBar Value="{Binding SelectedMachine.Percent}" Maximum="100" Height="6" Margin="0,0,0,10"/>
+       <WrapPanel><Button Content="Send program" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}" ToolTip="Ctrl+Enter"/><Button Content="DNC drip-feed" Command="{Binding DripFeedCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Receive" Command="{Binding ReceiveCommand}"/><Button Content="Pause" Command="{Binding PauseCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Resume" Command="{Binding ResumeCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip="Esc — cannot recall already-buffered bytes"/></WrapPanel>
+       <Button Content="Acknowledge interruption" Command="{Binding AcknowledgeCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="{Binding SelectedMachine.InterventionNeeded, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
+      </StackPanel>
+     </Grid></TabItem>
+     <TabItem Header="Remote files" Visibility="{Binding RemoteFilesVisible, Converter={StaticResource ShowWhenTrue}}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions><DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="Browse" Command="{Binding BrowseRemoteCommand}"/><Button DockPanel.Dock="Right" Content="Up" Command="{Binding RemoteUpCommand}"/><TextBox Text="{Binding RemoteDirectory}" Margin="0,0,8,0"/></DockPanel><DataGrid Grid.Row="1" ItemsSource="{Binding RemoteFiles}" SelectedItem="{Binding SelectedRemote}" MouseDoubleClick="RemoteDoubleClick"><DataGrid.Columns><DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/><DataGridCheckBoxColumn Header="Folder" Binding="{Binding IsDirectory}"/><DataGridTextColumn Header="Bytes" Binding="{Binding Size}" Width="100"/></DataGrid.Columns></DataGrid><WrapPanel Grid.Row="2" Margin="0,12,0,0"><Button Content="Open folder" Command="{Binding OpenRemoteFolderCommand}"/><Button Content="Upload selected program" Command="{Binding SendCommand}"/><Button Content="Download" Command="{Binding DownloadRemoteCommand}"/><Button Content="Rename" Command="{Binding RenameRemoteCommand}"/><Button Content="Delete…" Command="{Binding DeleteRemoteCommand}"/></WrapPanel></Grid></TabItem>
+     <TabItem Header="Diagnostics" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions><WrapPanel Margin="0,0,0,12"><Button Content="Test TCP reachability" Command="{Binding TestConnectionCommand}"/><Button Content="Device web settings" Command="{Binding DeviceSettingsCommand}"/><Button Content="Export redacted logs" Command="{Binding ExportLogsCommand}"/></WrapPanel><TextBox Grid.Row="1" Text="{Binding Diagnostics, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto"/><CheckBox Grid.Row="2" Content="Show sampled TX/RX hex and ASCII (first 64 bytes per event; recent 500 events)" IsChecked="{Binding MonitorPayload}"/></Grid></TabItem>
+     <TabItem Header="History" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions><DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshHistoryCommand}"/><TextBlock Text="Recent transfers · estimated drain is not CNC confirmation" Style="{StaticResource MutedText}" VerticalAlignment="Center"/></DockPanel><DataGrid Grid.Row="1" ItemsSource="{Binding History}"><DataGrid.Columns><DataGridTextColumn Header="Machine" Binding="{Binding Machine}" Width="130"/><DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="85"/><DataGridTextColumn Header="Result" Binding="{Binding State}" Width="210"/><DataGridTextColumn Header="Bytes" Binding="{Binding Bytes}" Width="70"/><DataGridTextColumn Header="Program" Binding="{Binding File}" Width="*"/><DataGridTextColumn Header="Finished" Binding="{Binding Finished, StringFormat=g}" Width="140"/></DataGrid.Columns></DataGrid></Grid></TabItem>
+    <TabItem Header="Activity" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+     <Grid><Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition/></Grid.RowDefinitions><TextBlock Text="LIVE COMMUNICATION LOG" FontSize="10" Foreground="{DynamicResource Muted}"/><DataGrid Grid.Row="1" ItemsSource="{Binding Logs}" RowHeight="27" FontSize="11"><DataGrid.Columns><DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="92"/><DataGridTextColumn Header="Machine" Binding="{Binding Machine}" Width="110"/><DataGridTextColumn Header="Event" Binding="{Binding Kind}" Width="70"/><DataGridTextColumn Header="Detail" Binding="{Binding Message}" Width="*"/><DataGridTextColumn Header="Hex" Binding="{Binding Hex}" Width="90"/><DataGridTextColumn Header="ASCII" Binding="{Binding Ascii}" Width="70"/></DataGrid.Columns></DataGrid></Grid>
+     <StackPanel Grid.Column="2"><TextBlock Text="TRANSFER ACTIVITY" FontSize="10" Foreground="{DynamicResource Muted}" Margin="0,0,0,12"/><Border Background="{DynamicResource Surface}" CornerRadius="5" Padding="10"><Viewbox Height="55" Stretch="Fill"><Canvas Width="400" Height="60"><Polyline Points="{Binding GraphPoints}" Stroke="{DynamicResource Accent}" StrokeThickness="2"/></Canvas></Viewbox></Border><TextBlock Text="{Binding ElapsedSummary}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,10,0,4"/><TextBlock Text="Last transfer" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Text="{Binding SelectedMachine.LastTransfer}" FontSize="11" TextWrapping="Wrap"/></StackPanel>
+    </Grid></TabItem>
+    <TabItem Header="Legacy COM" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,12,0">
+       <TextBlock Text="Legacy COM bridge" FontSize="19" FontWeight="SemiBold"/>
+       <TextBlock Text="Select OpenCNC Link’s end of an installed virtual COM pair. Start the bridge, then open the other end in your legacy software." Style="{StaticResource MutedText}" Margin="0,6,0,16"/>
+       <TextBlock Text="OpenCNC side of the virtual pair" Margin="0,0,0,6"/>
+       <WrapPanel Margin="0,0,0,12">
+        <ComboBox ItemsSource="{Binding LegacyPorts}" SelectedItem="{Binding SelectedMachine.LegacyPort, Mode=TwoWay}" MinWidth="176" Margin="0,0,8,0" AutomationProperties.Name="OpenCNC side of the virtual COM pair"/>
+        <Button Content="Refresh COM ports" Command="{Binding RefreshLegacyPortsCommand}"/>
+       </WrapPanel>
+       <WrapPanel Margin="0,0,0,12">
+        <Button Content="Start bridge" Style="{StaticResource PrimaryButton}" Command="{Binding StartLegacyBridgeCommand}"/>
+        <Button Content="Stop bridge" Command="{Binding StopLegacyBridgeCommand}"/>
+        <Button Content="Acknowledge interruption" Command="{Binding AcknowledgeCommand}" Visibility="{Binding SelectedMachine.InterventionNeeded, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
+       </WrapPanel>
+       <TextBlock Text="{Binding SelectedMachine.LegacyDetail, FallbackValue=Select a Waveshare profile.}" TextWrapping="Wrap"/>
+       <TextBlock Text="The Windows COM pair must already exist. Use file transfer mode and validate with the simulator before connecting a CNC." Style="{StaticResource MutedText}" Margin="0,10,0,0"/>
+      </StackPanel>
+     </ScrollViewer>
+    </TabItem>
+    </TabControl>
+   </Grid>
+  </Grid>
+  <DockPanel Grid.Row="3" VerticalAlignment="Bottom"><TextBlock DockPanel.Dock="Right" Text="{Binding VersionLabel}" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Text="AI-generated software · not independently audited   |   Ctrl+O open   ·   Ctrl+Enter send   ·   Esc cancel" FontSize="11" Foreground="{DynamicResource Muted}"/></DockPanel>
+ </Grid>
+ </ScrollViewer>
+</Window>
+

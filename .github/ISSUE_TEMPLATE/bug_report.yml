@@ -1,0 +1,20 @@
+name: Communication or application defect
+description: Report reproducible behavior without disclosing credentials or proprietary programs.
+body:
+  - type: textarea
+    attributes:
+      label: Observed behavior and expected behavior
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Control model, firmware, converter firmware and connection settings
+      description: Include baud, framing, flow, pacing limits and whether this was simulation or hardware.
+  - type: textarea
+    attributes:
+      label: Reproduction and redacted logs
+      description: Do not attach passwords, proprietary manuals, or production G-code.
+  - type: textarea
+    attributes:
+      label: Interruption or data-integrity impact
+      description: Report uncertain delivery, overflow, unexpected replay, or misleading completion explicitly.

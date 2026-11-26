@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.1.4 — 2026-11-26 — Experimental
+
+- Packaged the experimental FANUC FOCAS2 and HEIDENHAIN LSV2 native program transfer profiles. Optional runtimes are installed separately.
+- Gave the Start menu shortcut a dedicated Windows icon and notified the shell when the installer updates the shortcut.
+
+## 0.1.3 — 2026-11-26 — Experimental
+
+- Aligned the machine list and its controls to the same edges, tightened idle cards and gave the machine list a separate themed scrollbar with slower pixel scrolling.
+- Added a default Basic view for routine transfers and an Advanced view for machine management, diagnostics, DNC and legacy COM.
+- Connect to saved machines in the background when the app opens. Startup connections have global and individual opt-outs. Program sends and legacy bridges remain manual.
+
+## 0.1.2 — 2026-11-25 — Experimental
+
+- Added a multi-size application icon for Explorer, Start, the taskbar and the installer.
+- Added a per-user sign-in launch option, enabled by default in the installer and adjustable from Settings. The app opens disconnected.
+- Added a manual legacy COM bridge for existing virtual serial pairs with native pacing and bidirectional XON/XOFF. It works with direct or shared broker profiles and releases ownership after a stop or disconnect.
+
+## 0.1.1 — 2026-11-25 — Experimental
+
+- Theme-aware dropdown fields and menus, aligned profile inputs that resize with the window, and a separate Activity tab for communication logs and transfer graphs.
+- Direct and shared broker routes in Waveshare profiles, with an optional separate web management host. Managed brokers report granted access, occupied converters and unreachable converters. Existing direct profiles remain compatible.
+- Local tests cover broker access to independent converters, contention, disconnect and handoff. Physical converter and CNC validation remains outstanding.
+
+## 0.1.0 — 2026-11-25 — Experimental
+
+Initial implementation: .NET 10 WPF/MVVM desktop; direct TCP and physical serial adapters; bounded serial-paced streaming; native host XON/XOFF; DNC commissioning gate; idle reconnection without active-stream replay; persistent interruption acknowledgment; generic FTP/FTPS; SQLite profiles/history; DPAPI credentials; program preview/library; finite-buffer simulator; optional exclusive broker; regression tests; self-contained packaging and documentation.
+
+No physical CNC model/firmware has been validated. FTPS and physical serial handshaking require hardware/environment checks. Device discovery/native management, proprietary CNC protocols and genuine CNC acknowledgments are not implemented. See the hardware matrix and commissioning procedure.
+
+> **AI-GENERATED SOFTWARE — NOT INDEPENDENTLY AUDITED**
+>
+> This application was developed with substantial assistance from artificial intelligence. Its source code has not been independently audited or certified for industrial use. CNC communication errors, interrupted program transfers, unexpected machine behaviour, and software defects could result in damaged equipment, ruined workpieces, or personal injury.
+>
+> This software is provided AS IS, without warranty. Users are responsible for independently validating communication settings, verifying transferred programs, and testing all functions in a safe environment before use on production machinery. This project is not affiliated with or endorsed by Fanuc, Mazak, Waveshare, or other equipment manufacturers.

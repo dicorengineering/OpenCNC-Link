@@ -1,0 +1,44 @@
+name: Build, simulate and package
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: FTP test server
+        run: python -m pip install pyftpdlib==2.1.0
+      - name: Build and test
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Install packaging compiler
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory .tools -Force | Out-Null
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/nsis-tool/3.13.0/nsis-tool.3.13.0.nupkg -OutFile .tools/nsis.zip
+          Expand-Archive .tools/nsis.zip .tools/nsis-package -Force
+      - name: Package self-contained Windows x64
+        shell: pwsh
+        run: ./scripts/package.ps1 -SkipTests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenCncLink-windows-x64
+          path: |
+            artifacts/*.zip
+            artifacts/*.exe
+            artifacts/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: tests/**/TestResults/*.trx

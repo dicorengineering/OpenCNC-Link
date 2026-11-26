@@ -1,0 +1,4 @@
+[
+  { "name": "Fanuc lathe", "listenAddress": "127.0.0.1", "listenPort": 14196, "deviceHost": "172.16.0.200", "devicePort": 4196, "managedAccess": true },
+  { "name": "Fanuc mill", "listenAddress": "127.0.0.1", "listenPort": 14197, "deviceHost": "172.16.0.201", "devicePort": 4196, "managedAccess": true }
+]

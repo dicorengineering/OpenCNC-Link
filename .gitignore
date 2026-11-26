@@ -1,0 +1,11 @@
+.tools/
+**/bin/
+**/obj/
+.vs/
+artifacts/
+TestResults/
+*.user
+*.db*
+*.log
+.local/
+__pycache__/

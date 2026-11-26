@@ -1,0 +1,93 @@
+Unicode True
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "Sections.nsh"
+!ifndef VERSION
+!define VERSION "0.1.4"
+!endif
+!ifndef WINDOWS_VERSION
+!define WINDOWS_VERSION "0.1.4.0"
+!endif
+Name "OpenCNC Link"
+OutFile "${OUTPUT}"
+InstallDir "$LOCALAPPDATA\Programs\OpenCNC Link"
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "InstallLocation"
+Icon "..\src\OpenCnc.Desktop\Assets\OpenCncLink.ico"
+UninstallIcon "..\src\OpenCnc.Desktop\Assets\OpenCncLink.ico"
+RequestExecutionLevel user
+SetCompressor zlib
+VIProductVersion "${WINDOWS_VERSION}"
+VIAddVersionKey "ProductName" "OpenCNC Link"
+VIAddVersionKey "FileDescription" "OpenCNC Link per-user installer (experimental)"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 OpenCNC Link contributors"
+!define MUI_ABORTWARNING
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "..\LICENSE"
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+Section "OpenCNC Link"
+  SectionIn RO
+  SetShellVarContext current
+  SetOutPath "$INSTDIR"
+  File /r "${PAYLOAD}\*.*"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\OpenCNC Link"
+  CreateShortcut "$SMPROGRAMS\OpenCNC Link\OpenCNC Link.lnk" "$INSTDIR\OpenCnc.Desktop.exe" "" "$INSTDIR\OpenCncLink-Search.ico" 0
+  ; Notify the shell about this link only. Its explicit icon path also changes on upgrade from 0.1.3.
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\OpenCNC Link\OpenCNC Link.lnk", p 0)'
+  CreateShortcut "$SMPROGRAMS\OpenCNC Link\CNC simulator.lnk" "$INSTDIR\Simulator\OpenCnc.Simulator.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "DisplayName" "OpenCNC Link"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "Publisher" "OpenCNC Link contributors"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "DisplayIcon" "$INSTDIR\OpenCncLink-Search.ico,0"
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "NoModify" 1
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "NoRepair" 1
+SectionEnd
+Section "Launch OpenCNC Link when I sign in" StartupSection
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenCNCLink" '"$INSTDIR\OpenCnc.Desktop.exe" --startup'
+SectionEnd
+Section -FinalizeStartup
+  ${IfNot} ${SectionIsSelected} ${StartupSection}
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenCNCLink"
+    ${If} $0 == '"$INSTDIR\OpenCnc.Desktop.exe" --startup'
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenCNCLink"
+    ${EndIf}
+  ${EndIf}
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "StartupConfigured" 1
+SectionEnd
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK "OpenCNC Link requires 64-bit Windows."
+    Abort
+  ${EndIf}
+  ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "StartupConfigured"
+  ${If} $0 == 1
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenCNCLink"
+    ${If} $0 == ""
+      SectionSetFlags ${StartupSection} 0
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+Section "Uninstall"
+  SetShellVarContext current
+  ; Exact build-generated file list; never recursively erase an installation directory.
+  !include "${UNINSTALL_MANIFEST}"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\OpenCNC Link\OpenCNC Link.lnk"
+  Delete "$SMPROGRAMS\OpenCNC Link\CNC simulator.lnk"
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenCNCLink"
+  ${If} $0 == '"$INSTDIR\OpenCnc.Desktop.exe" --startup'
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenCNCLink"
+  ${EndIf}
+  RMDir "$SMPROGRAMS\OpenCNC Link"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink"
+SectionEnd

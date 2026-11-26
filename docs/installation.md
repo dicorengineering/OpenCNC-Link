@@ -1,0 +1,17 @@
+# Installation
+
+Use 64-bit Windows supported by .NET 10. The self-contained build includes the runtime; the SDK is required only for development.
+
+**Installer:** run `OpenCncLink-0.1.4-Setup.exe`. It installs per user, creates Start Menu entries and an uninstall entry under the current user's registry. Close running instances before upgrading. Verify the SHA-256 digest before running the unsigned installer. Windows Search uses the installed Start menu shortcut and its dedicated icon. Extracting the portable ZIP alone does not create a Start menu entry.
+
+The installer selects **Launch OpenCNC Link when I sign in** by default on the first installation with this option. Change it in **Settings → Windows startup** from either the installed or portable app. Each Windows account manages its own startup setting. Windows **Startup apps** can also disable it. If you move a portable copy, save the setting again from its new location.
+
+By default the app connects to saved machines when it opens, including after sign-in. **Settings** controls this for the whole PC profile library and **Connect when OpenCNC Link opens** controls it for each machine. Shared broker connections reserve machines until disconnected. Leave broker profiles out of startup on PCs that should acquire machines only when needed. Startup sends no programs and leaves the legacy COM bridge stopped.
+
+**Portable:** extract the ZIP into a user-writable directory and run `OpenCnc.Desktop.exe`. Keep all bundled DLLs and directories together. The portable binaries still store settings in `%LOCALAPPDATA%/OpenCncLink` by default; set `OPENCNC_DATA_DIR` to a separate writable directory for an isolated installation or test environment.
+
+Data includes `opencnc.db`, protected `credentials/`, rotating `logs/`, and transient `snapshots/`. Back up the database with the app closed. DPAPI passwords are tied to the Windows user and machine; exported profiles intentionally exclude them. Reenter passwords after moving profiles to another workstation.
+
+Set `OPENCNC_LOG_LEVEL` before starting the app to `Debug`, `Information` (default), `Warning`, or `Error`. Debug adds per-machine TX/RX byte-count events to the rotating log; raw program payloads and FTP credentials are excluded. The optional on-screen payload monitor is separate.
+
+Uninstall preserves the profile database and user programs. Remove those yourself only if desired. Serial adapters may require their manufacturer's driver; normal OpenCNC operation does not require administrative privileges.
