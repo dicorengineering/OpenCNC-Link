@@ -21,7 +21,7 @@ namespace OpenCnc.Desktop;
 public partial class MachineItem(MachineProfile profile) : ObservableObject
 {
     [ObservableProperty] private MachineProfile profile = profile;
-    [ObservableProperty] private string status = "Disconnected";
+    [ObservableProperty] private string status = profile.UsesSharedBroker ? "On-demand connection" : "Disconnected";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasActiveProgram))] private string? currentProgram;
     [ObservableProperty] private string lastConnection = "Never";
     [ObservableProperty] private string lastTransfer = "Never";
@@ -29,7 +29,7 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasActiveProgram), nameof(ShowInterruption))] private bool busy;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowInterruption))] private bool interventionNeeded;
     [ObservableProperty] private string owner = "Unowned locally";
-    [ObservableProperty] private string detail = "Connect to begin. Transport connectivity does not confirm CNC readiness.";
+    [ObservableProperty] private string detail = profile.UsesSharedBroker ? "Send program requests access from the shared broker." : "Connect to begin. Transport connectivity does not confirm CNC readiness.";
     [ObservableProperty] private string? legacyPort;
     [ObservableProperty] private string legacyDetail = "Bridge stopped.";
     public ConnectionSession? Session { get; set; }
@@ -39,6 +39,10 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
     public long ProgramLength { get; set; }
     public TransferMetrics? LatestMetrics { get; set; }
     public bool StartupHandled { get; set; }
+    public ProgramDocument? Document { get; set; }
+    public string? DraftText { get; set; }
+    public int ProgramLoadVersion { get; set; }
+    public bool ProgramLoading { get; set; }
     public bool HasActiveProgram => Busy && CurrentProgram != null;
     public bool ShowInterruption => !Busy && InterventionNeeded;
 
@@ -54,6 +58,7 @@ public record LogEntry(string Time, string Machine, string Kind, string Message,
 
 public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
 {
+    private const string InterruptionRequired = "Check the CNC and converter queues, then acknowledge the interruption on this machine.";
     private readonly SqliteStore store = new(Path.Combine(App.DataDirectory, "opencnc.db"));
     private readonly DpapiCredentialStore credentials = new(Path.Combine(App.DataDirectory, "credentials"));
     private readonly ConcurrentQueue<(MachineItem Machine, CommunicationEvent Event)> pendingEvents = new();
@@ -79,8 +84,10 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string programSearch = "";
     [ObservableProperty] private string libraryPath = "";
     [ObservableProperty] private string programPath = "";
-    [ObservableProperty] private string preview = "Select a CNC program to inspect its contents. Preview is read-only.";
-    [ObservableProperty] private string programSummary = "Original bytes preserved · no transformation selected";
+    [ObservableProperty] private string programText = "";
+    [ObservableProperty] private bool programReadOnly = true;
+    [ObservableProperty] private string programEditorStatus = "Select a machine and open a program.";
+    [ObservableProperty] private string programSummary = "";
     [ObservableProperty] private string notification = "Experimental release · hardware commissioning required before DNC use.";
     [ObservableProperty] private string remoteDirectory = "/";
     [ObservableProperty] private string diagnostics = "Select a machine to inspect its connection.";
@@ -134,17 +141,64 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     partial void OnProgramSearchChanged(string value) => ProgramView.Refresh();
     partial void OnGroupMachinesChanged(bool value) { if (MachineView != null) ApplyGrouping(); store.SetSetting("group", value ? "true" : "false"); }
     private void ApplyGrouping() { MachineView.GroupDescriptions.Clear(); if (GroupMachines) MachineView.GroupDescriptions.Add(new PropertyGroupDescription("Profile.Group")); }
-    partial void OnSelectedMachineChanged(MachineItem? value)
+    partial void OnSelectedMachineChanged(MachineItem? oldValue, MachineItem? newValue)
     {
+        if (oldValue != null) oldValue.PropertyChanged -= OnSelectedMachinePropertyChanged;
+        if (newValue != null) newValue.PropertyChanged += OnSelectedMachinePropertyChanged;
+        RefreshProgramEditor();
         OnPropertyChanged(nameof(RemoteFilesVisible));
         OnPropertyChanged(nameof(ComPassthroughVisible));
         KeepSelectedTabVisible();
-        if (value == null) return;
-        LibraryPath = value.Profile.LibraryPath; RemoteDirectory = value.Profile.Ftp.RemoteDirectory; RemoteFiles.Clear(); SelectedRemote = null;
-        speeds.Clear(); GraphPoints = new(); if (value.LatestMetrics != null) ShowMetrics(value.LatestMetrics);
+        if (newValue == null) return;
+        LibraryPath = newValue.Profile.LibraryPath; RemoteDirectory = newValue.Profile.Ftp.RemoteDirectory; RemoteFiles.Clear(); SelectedRemote = null;
+        speeds.Clear(); GraphPoints = new(); if (newValue.LatestMetrics != null) ShowMetrics(newValue.LatestMetrics);
         else { ByteSummary = "0 B accepted locally"; RateSummary = "0 B/s"; BacklogSummary = "0 B estimated"; ElapsedSummary = "00:00"; }
-        if (value.Session != null) value.Session.MonitorPayload = MonitorPayload;
+        if (newValue.Session != null) newValue.Session.MonitorPayload = MonitorPayload;
         _ = Guard(ScanLibraryAsync);
+    }
+    private void OnSelectedMachinePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MachineItem.Busy) or nameof(MachineItem.InterventionNeeded)) RefreshSendCommands();
+    }
+
+    private void RefreshSendCommands()
+    {
+        SendCommand.NotifyCanExecuteChanged();
+        DripFeedCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RefreshProgramEditor()
+    {
+        var machine = SelectedMachine;
+        var document = machine?.Document;
+        ProgramPath = document?.Path ?? "";
+        ProgramReadOnly = document == null || document.ReadOnlyReason != null;
+        ProgramText = machine?.DraftText ?? document?.Text ?? "";
+        if (document == null) ProgramSummary = "";
+        else
+        {
+            var inspection = document.Inspection;
+            ProgramSummary = $"Source · {inspection.ProgramNumber ?? "No O-number"} · {inspection.Length:N0} bytes · SHA-256 {inspection.Sha256[..12]}…\n" + string.Join(" ", inspection.Warnings);
+        }
+        UpdateProgramEditorStatus();
+        RefreshSendCommands();
+    }
+
+    partial void OnProgramTextChanged(string value)
+    {
+        if (SelectedMachine is { Document: { ReadOnlyReason: null } } machine) machine.DraftText = value;
+        UpdateProgramEditorStatus();
+    }
+
+    private void UpdateProgramEditorStatus()
+    {
+        ProgramEditorStatus = SelectedMachine switch
+        {
+            { Document: { } document } => document.ReadOnlyReason ?? (document.HasEdits(ProgramText) ? "Edited copy will be sent. The source file is unchanged." : "Edit here to change the transfer copy."),
+            { } machine when machine.Profile.GetProgramExtensions().Length > 0 => "Allowed file types: " + string.Join(", ", machine.Profile.GetProgramExtensions()),
+            { } => "Set the allowed program extensions in this machine's setup.",
+            _ => "Select a machine and open a program."
+        };
     }
     partial void OnAdvancedModeChanged(bool value)
     {
@@ -167,7 +221,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     }
     private MachineItem RequireMachine() => SelectedMachine ?? throw new InvalidOperationException("Select or add a machine first.");
     private static void RequireIdle(MachineItem m) { if (m.Busy || m.Session?.IsBusy == true) throw new InvalidOperationException("This machine already has an active operation."); }
-    private static void RequireAcknowledged(MachineItem m) { if (m.InterventionNeeded || m.Session?.RequiresAcknowledgment == true) throw new InvalidOperationException("Inspect the CNC and acknowledge the interrupted session before changing its profile or sending again."); }
+    private static void RequireAcknowledged(MachineItem m) { if (m.InterventionNeeded || m.Session?.RequiresAcknowledgment == true) throw new InvalidOperationException(InterruptionRequired); }
     [RelayCommand] private void AddMachine()
     {
         var editor = new ProfileEditor(new MachineProfile()) { Owner = Application.Current.MainWindow };
@@ -184,10 +238,22 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         var m = RequireMachine(); RequireIdle(m); RequireAcknowledged(m);
         m.StartupHandled = true;
         if (m.Session != null) { await m.Session.DisposeAsync(); m.Session = null; }
-        m.Status = "Disconnected"; m.Owner = "Unowned locally";
+        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; m.Owner = "Unowned locally";
         var editor = new ProfileEditor(m.Profile, credentials.Load(m.Profile.Id)) { Owner = Application.Current.MainWindow };
         if (editor.ShowDialog() != true) return;
-        await store.SaveAsync(editor.Profile); credentials.Save(editor.Profile.Id, editor.Password); m.Profile = editor.Profile; m.Status = "Disconnected"; MachineView.Refresh();
+        await store.SaveAsync(editor.Profile); credentials.Save(editor.Profile.Id, editor.Password); m.Profile = editor.Profile;
+        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; MachineView.Refresh();
+        if (m.Document is { } document && !m.Profile.AllowsProgramFile(document.Path))
+        {
+            m.Document = null;
+            m.DraftText = null;
+        }
+        if (m == SelectedMachine)
+        {
+            RefreshProgramEditor();
+            LibraryPath = m.Profile.LibraryPath;
+            await ScanLibraryAsync();
+        }
         OnPropertyChanged(nameof(RemoteFilesVisible));
         OnPropertyChanged(nameof(ComPassthroughVisible));
         KeepSelectedTabVisible();
@@ -228,7 +294,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
 
     private async Task ConnectSavedMachinesAsync(CancellationToken token)
     {
-        var pending = new Queue<MachineItem>(Machines.Where(machine => machine.Profile.ConnectOnStartup));
+        var pending = new Queue<MachineItem>(Machines.Where(machine => machine.Profile.ConnectOnStartup && !machine.Profile.UsesSharedBroker));
         if (pending.Count == 0) return;
         int ready = 0, unavailable = 0;
         const string startMessage = "Connecting to saved machines…";
@@ -292,28 +358,36 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             await BrowseMachineAsync(m, showRemoteFiles ? RemoteDirectory : m.Profile.Ftp.RemoteDirectory, showRemoteFiles, token);
             return;
         }
-        if (m.Session == null)
+        try { await RunOperationAsync(m, operationToken => OpenNativeSessionAsync(m, m.Profile, operationToken), token); }
+        catch (Exception ex)
         {
-            var session = new ConnectionSession(m.Profile, new TransportFactory()) { MonitorPayload = MonitorPayload }; m.Session = session;
-            session.Event += e => { pendingEvents.Enqueue((m, e)); while (pendingEvents.Count > 2000) pendingEvents.TryDequeue(out _); };
-            session.Progress += metrics => pendingMetrics[m.Profile.Id] = metrics;
+            m.Detail = ex.Message;
+            if (ex is BrokerBusyException) m.Status = "In use on another PC";
+            throw;
         }
-        try { await RunOperationAsync(m, async operationToken =>
+    }
+
+    private async Task OpenNativeSessionAsync(MachineItem machine, MachineProfile profile, CancellationToken token)
+    {
+        if (machine.Session == null)
         {
-            m.Detail = "Opening connection…";
-            await m.Session.ConnectAsync(operationToken);
-            m.Owner = m.Profile.Connection == ConnectionKind.WaveshareTcp && m.Profile.TcpAccess == TcpAccess.SharedBroker
-                ? "Lease granted to this workstation"
-                : Environment.MachineName + " / " + Environment.UserName + " (local)";
-            m.Detail = "Connected. Select a program to transfer.";
-        }, token); }
-        catch (Exception ex) { m.Detail = ex.Message; throw; }
+            var session = new ConnectionSession(profile, new TransportFactory()) { MonitorPayload = MonitorPayload };
+            machine.Session = session;
+            session.Event += e => { pendingEvents.Enqueue((machine, e)); while (pendingEvents.Count > 2000) pendingEvents.TryDequeue(out _); };
+            session.Progress += metrics => pendingMetrics[machine.Profile.Id] = metrics;
+        }
+        machine.Status = "Connecting";
+        machine.Detail = "Opening connection…";
+        await machine.Session.ConnectAsync(token);
+        machine.Owner = profile.UsesSharedBroker ? "Lease granted to this workstation" : Environment.MachineName + " / " + Environment.UserName + " (local)";
+        machine.Detail = "Connected. Select a program to transfer.";
     }
     [RelayCommand] private async Task DisconnectAsync() => await Guard(async () =>
     {
         var m = RequireMachine(); RequireIdle(m); m.StartupHandled = true;
         await RunOperationAsync(m, _ => CloseNativeSessionAsync(m));
-        m.Status = "Disconnected"; m.Owner = "Unowned locally";
+        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; m.Owner = "Unowned locally";
+        m.Detail = m.Profile.UsesSharedBroker ? "Send program requests access from the shared broker." : "Connect to begin. Transport connectivity does not confirm CNC readiness.";
     });
 
     private static async Task CloseNativeSessionAsync(MachineItem machine)
@@ -398,18 +472,47 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     }
     [RelayCommand] private async Task ChooseProgramAsync() => await Guard(async () =>
     {
-        var dialog = new OpenFileDialog { Filter = "CNC programs|*.nc;*.tap;*.txt;*.cnc;*.eia|All files|*.*" };
-        if (dialog.ShowDialog() == true) await LoadProgramAsync(dialog.FileName);
+        var machine = RequireMachine();
+        var extensions = machine.Profile.GetProgramExtensions();
+        if (extensions.Length == 0) throw new InvalidOperationException($"Set the allowed program extensions in {machine.Profile.Name}'s setup first.");
+        var dialog = new OpenFileDialog { Filter = $"{machine.Profile.Name.Replace('|', ' ')} programs ({string.Join(", ", extensions)})|{string.Join(';', extensions.Select(extension => "*" + extension))}" };
+        if (dialog.ShowDialog() == true) await LoadProgramAsync(machine, dialog.FileName);
     });
-    public async Task LoadProgramAsync(string path)
+    public Task LoadProgramAsync(string path) => LoadProgramAsync(RequireMachine(), path);
+
+    private async Task LoadProgramAsync(MachineItem machine, string path)
     {
-        if (!File.Exists(path)) throw new FileNotFoundException("Program file not found.");
-        ProgramPath = path;
-        var profile = SelectedMachine?.Profile ?? new MachineProfile();
-        var inspection = await Task.Run(() => ProgramFiles.InspectAsync(path, profile));
-        if (ProgramPath != path) return;
-        Preview = inspection.Preview; ProgramSummary = $"{inspection.ProgramNumber ?? "No O-number"} · {inspection.Length:N0} bytes · SHA-256 {inspection.Sha256[..12]}…\n" + string.Join(" ", inspection.Warnings);
-        Notification = profile.Program.TransformEnabled ? "This profile explicitly transforms the transfer copy. Original file remains unchanged." : "Program selected. Original bytes will be preserved.";
+        var profile = machine.Profile;
+        RequireProgramType(profile, path);
+        int request = ++machine.ProgramLoadVersion;
+        machine.ProgramLoading = true;
+        if (machine == SelectedMachine) RefreshSendCommands();
+        try
+        {
+            var document = await Task.Run(() => ProgramDocument.OpenAsync(path, profile));
+            if (request != machine.ProgramLoadVersion || machine.Profile != profile || !Machines.Contains(machine)) return;
+            machine.Document = document;
+            machine.DraftText = document.Text;
+            if (machine != SelectedMachine) return;
+            RefreshProgramEditor();
+            Notification = profile.Program.TransformEnabled ? "This profile applies its configured transforms to the transfer copy." : $"Program opened for {profile.Name}.";
+        }
+        finally
+        {
+            if (request == machine.ProgramLoadVersion)
+            {
+                machine.ProgramLoading = false;
+                if (machine == SelectedMachine) RefreshSendCommands();
+            }
+        }
+    }
+
+    private static void RequireProgramType(MachineProfile profile, string path)
+    {
+        var extensions = profile.GetProgramExtensions();
+        if (extensions.Length == 0) throw new InvalidOperationException($"Set the allowed program extensions in {profile.Name}'s setup first.");
+        if (!extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"{profile.Name} accepts {string.Join(", ", extensions)}. Choose a matching program.");
     }
     [RelayCommand] private async Task ChooseLibraryAsync() => await Guard(async () =>
     {
@@ -422,38 +525,43 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     {
         libraryScan.Cancel(); libraryScan.Dispose(); libraryScan = new(); var token = libraryScan.Token;
         var path = LibraryPath; Programs.Clear(); if (string.IsNullOrWhiteSpace(path)) return;
-        var extensions = (SelectedMachine?.Profile.ProgramExtensions ?? ".nc,.tap,.txt,.cnc,.eia").Split(',').Select(e => e.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var extensions = (SelectedMachine?.Profile.GetProgramExtensions() ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = await Task.Run(() => Directory.EnumerateFiles(path).Where(f => extensions.Contains(Path.GetExtension(f))).Take(5000).Select(f => { token.ThrowIfCancellationRequested(); var info = new FileInfo(f); return new LibraryEntry(info.Name, info.FullName, info.Length, info.LastWriteTime); }).OrderBy(f => f.Name).ToArray(), token);
         if (token.IsCancellationRequested) return; foreach (var file in files) Programs.Add(file);
     }
-    [RelayCommand(AllowConcurrentExecutions = true)] private Task SendAsync() => Guard(() => StartSendAsync(false));
-    [RelayCommand(AllowConcurrentExecutions = true)] private Task DripFeedAsync() => Guard(() => StartSendAsync(true));
+    private bool CanSendProgram() => SelectedMachine is { Busy: false, InterventionNeeded: false, ProgramLoading: false, Document: not null };
+    [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanSendProgram))] private Task SendAsync() => Guard(() => StartSendAsync(false));
+    [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanSendProgram))] private Task DripFeedAsync() => Guard(() => StartSendAsync(true));
     private async Task StartSendAsync(bool dnc)
     {
         var m = RequireMachine(); RequireIdle(m); RequireAcknowledged(m);
-        if (string.IsNullOrEmpty(ProgramPath)) throw new InvalidOperationException("Choose a program first.");
+        if (m.ProgramLoading || m.Document is not { } document) throw new InvalidOperationException("Open a program for this machine first.");
+        RequireProgramType(m.Profile, document.Path);
         bool fileConnection = m.Profile.UsesNativeProgramFiles || m.Profile.Connection == ConnectionKind.Ftp;
         if (dnc && fileConnection) throw new InvalidOperationException("Use Send program for this file-transfer connection. DNC drip-feed is available on raw serial profiles.");
         if (dnc && !m.Profile.DncCommissioned) throw new InvalidOperationException("DNC requires recorded commissioning for this control and exact connection settings. See the DNC guide.");
-        if (!fileConnection && m.Session == null) throw new InvalidOperationException("Connect before sending.");
+        if (!fileConnection && !m.Profile.UsesSharedBroker && m.Session?.State != ConnectionState.Connected) throw new InvalidOperationException("Connect before sending.");
         if (m.Profile.Connection == ConnectionKind.FanucFocas && MessageBox.Show($"Copy this program into {m.Profile.Name}'s CNC memory? Verify its O-number is unused and the control is ready for a file transfer.", "FANUC program upload", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        var source = ProgramPath; var remoteDirectory = RemoteDirectory;
-        m.Busy = true; m.Cancellation = new(); m.Percent = 0; m.CurrentProgram = Path.GetFileName(source);
-        m.LatestMetrics = null; m.InterventionNeeded = true; store.SetSetting("interrupted:" + m.Profile.Id, "true");
-        m.RunningOperation = SendOperationAsync(m, source, remoteDirectory, dnc, m.Cancellation.Token);
-        try { await m.RunningOperation; }
-        finally { m.Busy = false; m.Cancellation.Dispose(); m.Cancellation = null; m.RunningOperation = null; }
+        var text = m.DraftText ?? document.Text;
+        var remoteDirectory = RemoteDirectory;
+        m.Percent = 0;
+        m.CurrentProgram = Path.GetFileName(document.Path);
+        m.LatestMetrics = null;
+        await RunOperationAsync(m, token => SendOperationAsync(m, document, text, remoteDirectory, dnc, token));
     }
-    private async Task SendOperationAsync(MachineItem m, string source, string remoteDirectory, bool dnc, CancellationToken token)
+    private async Task SendOperationAsync(MachineItem m, ProgramDocument document, string text, string remoteDirectory, bool dnc, CancellationToken token)
     {
+        string source = document.Path;
+        bool temporaryLease = false;
         var started = DateTimeOffset.UtcNow; var snapshots = Path.Combine(App.DataDirectory, "snapshots"); Directory.CreateDirectory(snapshots);
         var snapshot = Path.Combine(snapshots, Guid.NewGuid() + ".nc"); string sha = ""; TransferResult? result = null;
         try
         {
-            await Task.Run(() => ProgramFiles.PrepareAsync(source, snapshot, m.Profile.Program, token), token);
+            await Task.Run(() => document.PrepareTransferAsync(snapshot, text, m.Profile.Program, token), token);
             var inspection = await ProgramFiles.InspectAsync(snapshot, m.Profile, token); sha = inspection.Sha256; m.ProgramLength = inspection.Length;
             if (m.Profile.UsesNativeProgramFiles)
             {
+                MarkTransferStarted(m);
                 m.Status = "Copying program to CNC";
                 await NativeProgramTransfer.Create(m.Profile).UploadAsync(snapshot, Path.GetFileName(source), token);
                 m.Percent = 100;
@@ -467,14 +575,23 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
                 var ftp = new FtpAdapter(m.Profile, credentials); var remote = ftp.RemotePath(remoteDirectory, Path.GetFileName(source));
                 var exists = await ftp.ExistsAsync(remote, token); bool overwrite = false;
                 if (exists) overwrite = MessageBox.Show($"Replace {remote} on {m.Profile.Name}?", "Confirm CNC overwrite", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
-                if (exists && !overwrite) throw new OperationCanceledException(token);
+                if (exists && !overwrite) return;
+                MarkTransferStarted(m);
                 m.Status = "FTP uploading"; await ftp.UploadAsync(snapshot, remote, overwrite, new Progress<double>(p => m.Percent = p), token);
                 result = new(TransferState.LocalTransmissionComplete, inspection.Length, null, "FTP server accepted the file and SIZE matches. CNC program validity and execution are unconfirmed.");
             }
             else
             {
+                if (m.Profile.UsesSharedBroker && m.Session?.State != ConnectionState.Connected)
+                {
+                    await CloseNativeSessionAsync(m);
+                    temporaryLease = true;
+                    await OpenNativeSessionAsync(m, m.Profile with { AutoReconnect = false }, token);
+                }
                 await using var input = new FileStream(snapshot, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
-                result = await m.Session!.SendAsync(input, dnc, token);
+                if (m.Session?.State != ConnectionState.Connected) throw new IOException("The machine disconnected before sending. Connect and try again.");
+                MarkTransferStarted(m);
+                result = await m.Session.SendAsync(input, dnc, token);
             }
             if (result.State is TransferState.EstimatedSerialDrainComplete or TransferState.LocalTransmissionComplete)
             {
@@ -486,6 +603,11 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             }
             else m.Detail = result.State == TransferState.Cancelled ? "Transfer cancelled." : "Transfer stopped before completion.";
         }
+        catch (BrokerBusyException ex)
+        {
+            m.Status = "In use on another PC";
+            m.Detail = ex.Message;
+        }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             m.Detail = "Transfer cancelled.";
@@ -494,14 +616,26 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         catch (Exception ex) { result = new(token.IsCancellationRequested ? TransferState.Cancelled : TransferState.Error, m.LatestMetrics?.BytesHandedToTransport ?? 0, null, ex.Message); throw; }
         finally
         {
-            if (m.Profile.Connection == ConnectionKind.Ftp)
+            if (temporaryLease)
+            {
+                await CloseNativeSessionAsync(m);
+                m.Owner = "No broker lease held";
+                if (m.Status != "In use on another PC") m.Status = "On-demand connection";
+            }
+            if (result != null && m.Profile.Connection == ConnectionKind.Ftp)
                 m.Status = result?.State == TransferState.LocalTransmissionComplete ? "FTP available" : "FTP transfer interrupted";
-            if (m.Profile.UsesNativeProgramFiles)
+            if (result != null && m.Profile.UsesNativeProgramFiles)
                 m.Status = result?.State == TransferState.LocalTransmissionComplete ? "Program copied" : "CNC file transfer interrupted";
             if (File.Exists(snapshot)) File.Delete(snapshot);
             if (result != null) await store.RecordAsync(new(Guid.NewGuid(), m.Profile.Id, m.Profile.Name, source, started, DateTimeOffset.UtcNow, dnc ? "DNC" : m.Profile.Connection == ConnectionKind.Ftp ? "FTP upload" : m.Profile.UsesNativeProgramFiles ? "Native upload" : "Send", result.State.ToString(), result.BytesSent, result.Message, sha));
             await RefreshHistoryAsync();
         }
+    }
+
+    private void MarkTransferStarted(MachineItem machine)
+    {
+        store.SetSetting("interrupted:" + machine.Profile.Id, "true");
+        machine.InterventionNeeded = true;
     }
     [RelayCommand(AllowConcurrentExecutions = true)] private async Task ReceiveAsync() => await Guard(async () =>
     {
@@ -576,6 +710,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         store.SetSetting("interrupted:" + m.Profile.Id, "false");
         m.InterventionNeeded = false;
         m.Detail = m.Session?.State == ConnectionState.Connected ? "Connected. Select a program to transfer." : "Select a program when ready to transfer.";
+        if (Notification == InterruptionRequired) Notification = $"{m.Profile.Name} interruption acknowledged.";
         return Task.CompletedTask;
     });
     [RelayCommand] private async Task TestConnectionAsync() => await Guard(async () =>

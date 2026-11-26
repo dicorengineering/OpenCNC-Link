@@ -1,9 +1,7 @@
 using System.ComponentModel;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
@@ -16,16 +14,23 @@ public partial class MainWindow : Window
     {
         InitializeComponent(); Width = Math.Min(Width, SystemParameters.WorkArea.Width - 30); Height = Math.Min(Height, SystemParameters.WorkArea.Height - 30); vm = new(); DataContext = vm;
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/OpenCncLink.ico"));
-        if (!NativeWindowFrame.SupportsThemeColors && !SystemParameters.HighContrast) ConfigureThemedCaption();
-        SourceInitialized += (_, _) => NativeWindowFrame.Apply(this, Theme.Current == "dark");
+        bool customCaption = !NativeWindowFrame.SupportsThemeColors && !SystemParameters.HighContrast;
+        if (customCaption) ConfigureThemedCaption();
+        SourceInitialized += (_, _) =>
+        {
+            if (customCaption) NativeWindowFrame.RespectMonitorWorkArea(this);
+            NativeWindowFrame.Apply(this, Theme.Current == "dark");
+        };
         Loaded += async (_, _) =>
         {
             await vm.InitializeAsync();
             if (!string.IsNullOrWhiteSpace(initialProgram)) try { await vm.LoadProgramAsync(initialProgram); } catch (Exception ex) { vm.Notification = ex.Message; }
         };
         Closing += OnClosing;
-        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Preview)) RenderPreview(); };
-        RenderPreview();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.ProgramPath)) { JumpLine.Text = ""; JumpMessage.Text = ""; }
+        };
     }
     private void ConfigureThemedCaption()
     {
@@ -63,23 +68,59 @@ public partial class MainWindow : Window
         else SystemCommands.MaximizeWindow(this);
     }
     private void CloseCaption(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
-    private void RenderPreview()
+    private void JumpToLine(object sender, RoutedEventArgs e) => MoveToLine();
+
+    private void OnJumpLineKeyDown(object sender, KeyEventArgs e)
     {
-        var paragraph = new Paragraph { Margin = new Thickness(0) }; var text = vm.Preview;
-        int last = 0;
-        foreach (Match match in Regex.Matches(text, @"\([^\r\n)]*\)|\b[GMOTN]\d+(?:\.\d+)?|%"))
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        MoveToLine();
+    }
+
+    private void MoveToLine()
+    {
+        ProgramPreview.UpdateLayout();
+        int count = ProgramPreview.LineCount;
+        if (string.IsNullOrEmpty(vm.ProgramPath) || count < 1) { JumpMessage.Text = "Open a program first."; return; }
+        if (!int.TryParse(JumpLine.Text, out int line) || line < 1 || line > count)
         {
-            paragraph.Inlines.Add(new Run(text[last..match.Index]));
-            var run = new Run(match.Value);
-            run.SetResourceReference(TextElement.ForegroundProperty, match.Value.StartsWith('(') ? "Muted" : "Accent");
-            paragraph.Inlines.Add(run); last = match.Index + match.Length;
+            JumpMessage.Text = $"Enter a line from 1 to {count:N0}.";
+            return;
         }
-        paragraph.Inlines.Add(new Run(text[last..])); ProgramPreview.Document = new FlowDocument(paragraph) { PagePadding = new Thickness(0) };
+        JumpMessage.Text = "";
+        ProgramPreview.Focus();
+        ProgramPreview.Select(ProgramPreview.GetCharacterIndexFromLineIndex(line - 1), 0);
+        ProgramPreview.ScrollToLine(line - 1);
+    }
+
+    private async void OnProgramKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (e.Key == Key.G)
+        {
+            JumpLine.Focus();
+            JumpLine.SelectAll();
+            e.Handled = true;
+        }
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            if (vm.SendCommand.CanExecute(null)) await vm.SendCommand.ExecuteAsync(null);
+        }
+    }
+
+    private void OnProgramWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (ProgramPreview.ExtentHeight <= ProgramPreview.ViewportHeight) return;
+        const double pixelsPerNotch = 32;
+        ProgramPreview.ScrollToVerticalOffset(ProgramPreview.VerticalOffset - e.Delta * pixelsPerNotch / Mouse.MouseWheelDeltaForOneLine);
+        e.Handled = true;
     }
     private async void OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
-            try { await vm.LoadProgramAsync(files[0]); } catch (Exception ex) { vm.Notification = ex.Message; }
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
+        e.Handled = true;
+        try { await vm.LoadProgramAsync(files[0]); } catch (Exception ex) { vm.Notification = ex.Message; }
     }
     private async void RemoteDoubleClick(object sender, MouseButtonEventArgs e) => await vm.OpenRemoteFolderCommand.ExecuteAsync(null);
     private void OnMachineListWheel(object sender, MouseWheelEventArgs e)

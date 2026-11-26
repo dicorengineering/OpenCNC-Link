@@ -36,6 +36,56 @@ public class PersistenceAndProgramTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => ProgramFiles.InspectAsync(path, EngineTests.Profile()));
         await File.WriteAllBytesAsync(path, [0xff]); await Assert.ThrowsAsync<InvalidDataException>(() => ProgramFiles.InspectAsync(path, EngineTests.Profile()));
     }
+    [Fact] public void ProgramExtensionsAreCaseInsensitiveAndScopedToTheProfile()
+    {
+        var dynapath = new MachineProfile { ProgramExtensions = "nc, *.tap, .NC" };
+        var puma = new MachineProfile { ProgramExtensions = ".txt;.eia, *.*" };
+        Assert.Equal([".nc", ".tap"], dynapath.GetProgramExtensions());
+        Assert.True(dynapath.AllowsProgramFile("transfer.NC"));
+        Assert.False(puma.AllowsProgramFile("transfer.NC"));
+        Assert.True(puma.AllowsProgramFile("transfer.EIA"));
+        Assert.False((puma with { ProgramExtensions = " " }).AllowsProgramFile("transfer.nc"));
+    }
+
+    [Fact] public async Task EditingPreservesOriginalLineEndingsAndWritesOnlyTheTransferCopy()
+    {
+        var source = Path.Combine(directory, "source.nc");
+        var snapshot = Path.Combine(directory, "snapshot.nc");
+        const string original = "%\rO1001\r(ORIGINAL)\r%\r";
+        await File.WriteAllTextAsync(source, original);
+        var document = await ProgramDocument.OpenAsync(source, EngineTests.Profile());
+        Assert.Null(document.ReadOnlyReason);
+        Assert.Null(document.EncodeEdits(document.Text));
+        var draft = document.Text.Replace("ORIGINAL", "EDITED");
+        await document.PrepareTransferAsync(snapshot, draft, new());
+        Assert.Equal(original, await File.ReadAllTextAsync(source));
+        Assert.Equal(original.Replace("ORIGINAL", "EDITED"), await File.ReadAllTextAsync(snapshot));
+    }
+
+    [Fact] public async Task UneditedTransferRejectsAFileChangedAfterReview()
+    {
+        var source = Path.Combine(directory, "source.nc");
+        var snapshot = Path.Combine(directory, "snapshot.nc");
+        await File.WriteAllTextAsync(source, "O1001\n(TEST)\n");
+        var document = await ProgramDocument.OpenAsync(source, EngineTests.Profile());
+        await File.WriteAllTextAsync(source, "O1002\n(TEST)\n");
+        await Assert.ThrowsAsync<IOException>(() => document.PrepareTransferAsync(snapshot, document.Text, new()));
+        Assert.False(File.Exists(snapshot));
+    }
+
+    [Fact] public async Task ATruncatedPreviewNeverBecomesTheTransferSource()
+    {
+        var source = Path.Combine(directory, "large.nc");
+        var snapshot = Path.Combine(directory, "snapshot.nc");
+        var original = new string('X', ProgramDocument.MaxEditableBytes + 1);
+        await File.WriteAllTextAsync(source, original);
+        var document = await ProgramDocument.OpenAsync(source, EngineTests.Profile());
+        Assert.NotNull(document.ReadOnlyReason);
+        Assert.Equal(32768, document.Text.Length);
+        await document.PrepareTransferAsync(snapshot, document.Text, new());
+        Assert.Equal(original, await File.ReadAllTextAsync(snapshot));
+    }
+
     [Fact] public void WindowsCredentialsAreProtectedAndCanBeRecovered()
     {
         if (!OperatingSystem.IsWindows()) return;

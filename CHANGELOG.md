@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.7 — 2026-11-26 — Experimental
+
+- Keep an independent program and edit buffer for each machine. Apply the configured file types when opening and sending.
+- Add a plain-text program editor, slower wheel scrolling, and **Go to line**. Edits apply to the transfer copy.
+- Keep the maximized Windows title bar and dashboard within the monitor work area.
+- Show the selected machine's required acknowledgement beside Send and avoid interruption notices for local send-preflight failures.
+- Claim and release shared-broker access for sends started while disconnected. Shared profiles leave CNCs available when the app opens.
+
 ## 0.1.6 — 2026-11-26 — Experimental
 
 - Hide transfer progress and program details when the operation ends. COM passthrough shows its connection status and byte counts in its own tab.

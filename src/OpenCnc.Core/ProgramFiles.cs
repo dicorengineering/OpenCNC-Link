@@ -41,6 +41,11 @@ public static class ProgramFiles
     public static async Task PrepareAsync(string source, string destination, ProgramOptions options, CancellationToken token = default)
     {
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
+        await PrepareAsync(input, destination, options, token);
+    }
+
+    public static async Task PrepareAsync(Stream input, string destination, ProgramOptions options, CancellationToken token = default)
+    {
         await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true);
         if (!options.TransformEnabled) { await input.CopyToAsync(output, token); return; }
         var encoding = Encoding.GetEncoding(options.EncodingName, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);

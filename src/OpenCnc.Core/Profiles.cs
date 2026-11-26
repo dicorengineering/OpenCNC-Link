@@ -110,6 +110,7 @@ public sealed record MachineProfile
     public string OwnershipNote { get; init; } = "Local process only; use broker for shared workstation access.";
     public string Endpoint => Connection == ConnectionKind.Serial ? ComPort : $"{Host}:{Port}";
     [JsonIgnore] public bool UsesNativeProgramFiles => Connection is ConnectionKind.FanucFocas or ConnectionKind.HeidenhainLsv2;
+    [JsonIgnore] public bool UsesSharedBroker => Connection == ConnectionKind.WaveshareTcp && TcpAccess == TcpAccess.SharedBroker;
     [JsonIgnore] public string ConnectionLabel => Connection switch
     {
         ConnectionKind.Serial => "Physical RS232",
@@ -119,6 +120,14 @@ public sealed record MachineProfile
         _ => TcpAccess == TcpAccess.SharedBroker ? "Waveshare TCP · shared broker" : "Waveshare TCP · direct"
     };
     public string Framing => $"{Serial.BaudRate} · {Serial.DataBits}{Serial.Parity.ToString()[0]}{Serial.StopBits}";
+    public string[] GetProgramExtensions() => (ProgramExtensions ?? "")
+        .Split([',', ';', ' ', '\t'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .Select(extension => extension.StartsWith("*.") ? extension[1..] : extension.StartsWith('.') ? extension : "." + extension)
+        .Where(extension => extension.Length > 1 && extension.Skip(1).All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '+' or '-'))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    public bool AllowsProgramFile(string path) => GetProgramExtensions().Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
     public void Validate()
     {
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || !Enum.IsDefined(Connection)) throw new ArgumentException("Machine ID, name, and connection type are required.");

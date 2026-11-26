@@ -2,7 +2,7 @@
 
 Use 64-bit Windows supported by .NET 10. The self-contained build includes the runtime; the SDK is required only for development.
 
-**Installer:** run `OpenCncLink-0.1.6-Setup.exe`. It installs per user, creates Start Menu entries and an uninstall entry under the current user's registry. Close running instances before upgrading. Verify the SHA-256 digest before running the unsigned installer. The installed shortcut registers the OpenCNC Link app identity and icon assets for Start and Search. Extracting the portable ZIP alone does not create a Start menu entry.
+**Installer:** run `OpenCncLink-0.1.7-Setup.exe`. It installs per user, creates Start Menu entries and an uninstall entry under the current user's registry. Close running instances before upgrading. Verify the SHA-256 digest before running the unsigned installer. The installed shortcut registers the OpenCNC Link app identity and icon assets for Start and Search. Extracting the portable ZIP alone does not create a Start menu entry.
 
 The installer selects **Launch OpenCNC Link when I sign in** by default on the first installation with this option. Change it in **Settings → Windows startup** from either the installed or portable app. Each Windows account manages its own startup setting. Windows **Startup apps** can also disable it. If you move a portable copy, save the setting again from its new location.
 

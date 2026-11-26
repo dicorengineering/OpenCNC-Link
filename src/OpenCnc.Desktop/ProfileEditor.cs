@@ -33,14 +33,14 @@ public sealed class ProfileEditor : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var save = new Button { Content = "Save profile", Style = (Style)FindResource("PrimaryButton"), IsDefault = true }; var cancel = new Button { Content = "Cancel", IsCancel = true };
         buttons.Children.Add(cancel); buttons.Children.Add(save); DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons); root.Children.Add(tabs);
-        var general = Page("Machine", "Choose the CNC connection type and enter its host and port. Waveshare shared access uses the broker address. Serial connections use the COM port.");
+        var general = Page("Machine", "Enter the CNC host and port or its serial COM port. Shared broker profiles use the broker address and request access when sending.");
         Field(general, "Machine name", Profile, "Name"); Field(general, "Manufacturer", Profile, "Manufacturer"); Field(general, "Model / control", Profile, "Model"); Field(general, "Department / location", Profile, "Group");
         Field(general, "Connection", Profile, "Connection"); Field(general, "TCP access", Profile, "TcpAccess");
         Field(general, "Data host / IP address", Profile, "Host"); Field(general, "TCP / FTP port", Profile, "Port");
         Field(general, "Physical COM port", Profile, "ComPort"); Field(general, "Waveshare web host (optional)", Profile, "DeviceWebHost");
         Field(general, "Program folder (local / SMB)", Profile, "LibraryPath"); Field(general, "Program extensions, comma separated", Profile, "ProgramExtensions");
         Field(general, "Ownership / broker notes", Profile, "OwnershipNote");
-        Field(general, "Connect when OpenCNC Link opens", Profile, "ConnectOnStartup");
+        Field(general, "Connect on startup (direct connections)", Profile, "ConnectOnStartup");
         var native = Page("Native CNC", "FOCAS uses the installed FANUC library and program numbers in CNC memory. LSV2 uses the configured Python runtime and .H / .I programs on the iTNC.");
         Field(native, "iTNC program directory", Profile, "NativeProgramDirectory");
         var serial = Page("Serial & pacing", "4800 / 7E1 is 480 bytes/s theoretical. Defaults are tuning starting points, not measured converter capacity. Raw TCP cannot observe handshake pins.");
@@ -49,7 +49,7 @@ public sealed class ProfileEditor : Window
         var timing = Page("Timing", "Idle connections recover automatically. Transfers never replay on reconnection. Receive-silence timeout defaults to disabled because raw CNC silence can be normal.");
         Field(timing, "Wait for initial XON", Profile.Pacing, "WaitForInitialXon"); Field(timing, "Initial delay (ms)", Profile.Pacing, "InitialDelayMs"); Field(timing, "Initial XON timeout (s)", Profile.Pacing, "InitialXonTimeoutSeconds"); Field(timing, "Pause timeout (s)", Profile.Pacing, "PauseTimeoutSeconds"); Field(timing, "Write timeout (s)", Profile.Pacing, "WriteTimeoutSeconds"); Field(timing, "Receive silence timeout (s; 0 disables)", Profile.Pacing, "ReceiveSilenceTimeoutSeconds"); Field(timing, "Estimated drain guard (ms)", Profile.Pacing, "DrainGuardMs"); Field(timing, "Connect timeout (s)", Profile, "ConnectTimeoutSeconds"); Field(timing, "TCP keepalive time (s)", Profile, "KeepAliveSeconds"); Field(timing, "TCP keepalive interval (s)", Profile, "KeepAliveIntervalSeconds"); Field(timing, "Automatic idle reconnect", Profile, "AutoReconnect"); Field(timing, "Minimum reconnect delay (ms)", Profile, "ReconnectMinMs"); Field(timing, "Maximum reconnect delay (ms)", Profile, "ReconnectMaxMs");
         var program = Page("Program", "Original preserves file bytes. Changing line endings, delimiters or prefix/suffix explicitly enables a transformed temporary copy. The source file is never edited.");
-        Field(program, "Line endings", Profile.Program, "LineEnding"); Field(program, "Ensure % start/end delimiters", Profile.Program, "AddPercentDelimiters"); Field(program, "Text encoding for explicit transformations", Profile.Program, "EncodingName"); Field(program, "Prefix (literal text)", Profile.Program, "Prefix"); Field(program, "Suffix (literal text)", Profile.Program, "Suffix");
+        Field(program, "Line endings", Profile.Program, "LineEnding"); Field(program, "Ensure % start/end delimiters", Profile.Program, "AddPercentDelimiters"); Field(program, "Text encoding for editing and transforms", Profile.Program, "EncodingName"); Field(program, "Prefix (literal text)", Profile.Program, "Prefix"); Field(program, "Suffix (literal text)", Profile.Program, "Suffix");
         var ftp = Page("FTP", "FTP is available only where this exact control exposes a compatible server. Explicit FTPS validates certificates. Plain FTP is unencrypted. Passwords use current-user Windows DPAPI and are never exported.");
         Field(ftp, "Username", Profile.Ftp, "Username");
         password.Password = storedPassword;

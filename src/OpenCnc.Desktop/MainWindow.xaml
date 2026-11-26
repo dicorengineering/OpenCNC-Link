@@ -1,4 +1,4 @@
-<Window x:Class="OpenCnc.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="OpenCNC Link" Width="1440" Height="960" MinWidth="1000" MinHeight="590" Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" AllowDrop="True" Drop="OnDrop">
+<Window x:Class="OpenCnc.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="OpenCNC Link" Width="1440" Height="960" MinWidth="1000" MinHeight="590" Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" AllowDrop="True" PreviewDrop="OnDrop">
  <Window.InputBindings><KeyBinding Key="O" Modifiers="Control" Command="{Binding ChooseProgramCommand}"/><KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SendCommand}"/><KeyBinding Key="Escape" Command="{Binding CancelCommand}"/><KeyBinding Key="F5" Command="{Binding RefreshLibraryCommand}"/></Window.InputBindings>
  <Window.Resources>
   <BooleanToVisibilityConverter x:Key="ShowWhenTrue"/>
@@ -114,7 +114,7 @@
       <WrapPanel Grid.Row="1" Margin="0,9,0,6"><TextBlock Text="{Binding SelectedMachine.Status}" Foreground="{DynamicResource Accent}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Profile.Endpoint}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Profile.Framing}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Owner}" Foreground="{DynamicResource Muted}"/></WrapPanel>
       <TextBlock Grid.Row="2" Text="{Binding SelectedMachine.Detail}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
       <WrapPanel Grid.Row="3" Margin="0,6,0,0" Visibility="{Binding SelectedMachine.ShowInterruption, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}">
-       <TextBlock Text="Transfer interrupted. Check the CNC and converter queues before retrying." Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <TextBlock Text="Check the CNC and converter queues, then acknowledge to enable Send." Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
        <Button Content="Acknowledge" Command="{Binding AcknowledgeCommand}" ToolTip="Clear this notice after checking the control and queues" AutomationProperties.Name="Acknowledge interruption" Padding="8,3" MinHeight="25" Margin="0"/>
       </WrapPanel>
      </Grid>
@@ -127,12 +127,22 @@
     </Grid>
     <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
      <TabItem Header="Program &amp; transfer"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding ChooseProgramCommand}" Margin="0"/><TextBox Text="{Binding ProgramPath}" IsReadOnly="True" VerticalContentAlignment="Center" ToolTip="Drop a program here or press Ctrl+O" Margin="0,0,8,0"/></DockPanel>
+      <DockPanel Margin="0,0,0,10">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Browse…" Command="{Binding ChooseProgramCommand}" Margin="0,0,12,0"/>
+        <TextBox x:Name="JumpLine" Width="56" MaxLength="8" VerticalContentAlignment="Center" AutomationProperties.Name="Line number" ToolTip="Line number (Ctrl+G from the editor)" PreviewKeyDown="OnJumpLineKeyDown" Margin="0,0,6,0"/>
+        <Button Content="Go to line" Click="JumpToLine" Margin="0"/>
+       </StackPanel>
+       <TextBox Text="{Binding ProgramPath}" IsReadOnly="True" VerticalContentAlignment="Center" ToolTip="Drop a program here or press Ctrl+O" Margin="0,0,8,0"/>
+      </DockPanel>
       <DockPanel Grid.Row="1">
        <Grid DockPanel.Dock="Left" Width="185" Margin="0,0,12,0" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><DockPanel Margin="0,0,0,8"><Button Content="Folder…" Command="{Binding ChooseLibraryCommand}"/><Button Content="Refresh" Command="{Binding RefreshLibraryCommand}"/></DockPanel><TextBox Grid.Row="1" Text="{Binding ProgramSearch, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search filenames in the chosen folder" AutomationProperties.Name="Search programs" Margin="0,0,0,8"/><ListBox Grid.Row="2" ItemsSource="{Binding ProgramView}" SelectedItem="{Binding SelectedProgram}"><ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Size, StringFormat={}{0:N0} bytes}" FontSize="11" Foreground="{DynamicResource Muted}"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></Grid>
-       <RichTextBox x:Name="ProgramPreview" IsReadOnly="True" Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="10" FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"/>
+       <TextBox x:Name="ProgramPreview" Text="{Binding ProgramText, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding ProgramReadOnly}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" MaxLength="2097152" BorderThickness="1" Padding="10" FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" PreviewMouseWheel="OnProgramWheel" PreviewKeyDown="OnProgramKeyDown" AutomationProperties.Name="Program editor"/>
       </DockPanel>
-      <TextBlock Grid.Row="2" Text="{Binding ProgramSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,10,0,10" MaxHeight="51" TextTrimming="CharacterEllipsis" ToolTip="{Binding ProgramSummary}"/>
+      <StackPanel Grid.Row="2" Margin="0,8,0,8">
+       <DockPanel><TextBlock x:Name="JumpMessage" DockPanel.Dock="Right" Foreground="{DynamicResource Warning}" FontSize="12"/><TextBlock Text="{Binding ProgramEditorStatus}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/></DockPanel>
+       <TextBlock Text="{Binding ProgramSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="11" MaxHeight="30" TextTrimming="CharacterEllipsis" ToolTip="{Binding ProgramSummary}"/>
+      </StackPanel>
       <StackPanel Grid.Row="3">
        <ProgressBar Value="{Binding SelectedMachine.Percent}" Maximum="100" Height="6" Margin="0,0,0,10" Visibility="{Binding SelectedMachine.HasActiveProgram, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
        <WrapPanel><Button Content="Send program" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}" ToolTip="Ctrl+Enter"/><Button Content="DNC drip-feed" Command="{Binding DripFeedCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Receive" Command="{Binding ReceiveCommand}"/><Button Content="Pause" Command="{Binding PauseCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Resume" Command="{Binding ResumeCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip="Esc — cannot recall already-buffered bytes"/></WrapPanel>
