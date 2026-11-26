@@ -57,6 +57,8 @@ public sealed class CncSimulator : IAsyncDisposable
     }
     public void Start() { listener.Start(); accept = AcceptAsync(); }
     public void PauseExecution(TimeSpan duration) { lock (sync) pauseUntil = DateTimeOffset.UtcNow + duration; }
+    public void HoldExecution() { lock (sync) pauseUntil = DateTimeOffset.MaxValue; }
+    public void ResumeExecution() { lock (sync) pauseUntil = DateTimeOffset.MinValue; }
     public void DropConnections() { foreach (var c in clients.Keys) c.Dispose(); }
     private async Task AcceptAsync()
     {

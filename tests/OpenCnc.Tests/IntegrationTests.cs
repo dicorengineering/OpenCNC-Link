@@ -13,13 +13,19 @@ public class IntegrationTests
     [Theory] [InlineData(32)] [InlineData(1200)] public async Task RawTcpFiniteBuffersAndFlowPreserveBytes(int size)
     {
         await using var sim = new CncSimulator(); sim.Start();
-        if (size > 128) sim.PauseExecution(TimeSpan.FromSeconds(1));
+        if (size > 128) sim.HoldExecution();
         await using var session = new ConnectionSession(EngineTests.Profile(sim.Port), new TransportFactory());
         List<CommunicationEvent> events = []; session.Event += e => { lock (events) events.Add(e); };
         await session.ConnectAsync();
         byte[] data = Enumerable.Range(0, size).Select(i => (byte)(32 + i % 64)).ToArray();
         using var timeout = new CancellationTokenSource(15000);
-        var result = await session.SendAsync(new MemoryStream(data), true, timeout.Token);
+        var sending = session.SendAsync(new MemoryStream(data), true, timeout.Token);
+        if (size > 128)
+        {
+            await Until(() => session.Flow.LastControl == 0x13);
+            sim.ResumeExecution();
+        }
+        var result = await sending;
         await Until(() => sim.PhysicalBytes == size);
         Assert.Equal(TransferState.EstimatedSerialDrainComplete, result.State); Assert.Equal(data, sim.Received); Assert.False(sim.Overflowed);
         if (size > 128) { Assert.True(sim.XoffCount > 0); Assert.True(sim.XonCount > 0); }
@@ -27,11 +33,22 @@ public class IntegrationTests
     }
     [Fact] public async Task ExtendedCncPauseDoesNotOverflow()
     {
-        await using var sim = new CncSimulator(); sim.Start(); sim.PauseExecution(TimeSpan.FromSeconds(1));
+        await using var sim = new CncSimulator(); sim.Start(); sim.HoldExecution();
         await using var session = new ConnectionSession(EngineTests.Profile(sim.Port), new TransportFactory()); await session.ConnectAsync();
-        using var timeout = new CancellationTokenSource(10000);
-        var result = await session.SendAsync(new MemoryStream(Enumerable.Repeat((byte)65, 256).ToArray()), true, timeout.Token);
-        Assert.Equal(TransferState.EstimatedSerialDrainComplete, result.State); Assert.False(sim.Overflowed); Assert.True(sim.XoffCount > 0);
+        using var timeout = new CancellationTokenSource(15000);
+        var data = Enumerable.Repeat((byte)65, 256).ToArray();
+        var sending = session.SendAsync(new MemoryStream(data), true, timeout.Token);
+        await Until(() => session.Flow.LastControl == 0x13);
+        await Task.Delay(1000, timeout.Token);
+        Assert.False(sending.IsCompleted);
+        Assert.Equal(0, sim.ExecutedBytes);
+        Assert.False(sim.Overflowed);
+        sim.ResumeExecution();
+        var result = await sending;
+        await Until(() => sim.PhysicalBytes == data.Length);
+        Assert.Equal(TransferState.EstimatedSerialDrainComplete, result.State);
+        Assert.Equal(data, sim.Received);
+        Assert.False(sim.Overflowed);
     }
     [Fact] public async Task IdlePowerLossReconnectsWithoutProgramBytes()
     {
