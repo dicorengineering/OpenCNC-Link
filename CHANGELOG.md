@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — 2026-11-26 — Experimental
+
+- Hide transfer progress and program details when the operation ends. COM passthrough shows its connection status and byte counts in its own tab.
+- Show interruptions beside the affected machine with a single acknowledgement. The app keeps the interruption on restart and requires acknowledgement before a new send.
+
 ## 0.1.5 — 2026-11-26 — Experimental
 
 - Registered a stable Windows app identity with visual assets for Start and Search.

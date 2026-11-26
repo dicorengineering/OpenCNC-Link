@@ -22,12 +22,12 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
 {
     [ObservableProperty] private MachineProfile profile = profile;
     [ObservableProperty] private string status = "Disconnected";
-    [ObservableProperty] private string currentProgram = "No active program";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasActiveProgram))] private string? currentProgram;
     [ObservableProperty] private string lastConnection = "Never";
     [ObservableProperty] private string lastTransfer = "Never";
     [ObservableProperty] private double percent;
-    [ObservableProperty] private bool busy;
-    [ObservableProperty] private bool interventionNeeded;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasActiveProgram), nameof(ShowInterruption))] private bool busy;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowInterruption))] private bool interventionNeeded;
     [ObservableProperty] private string owner = "Unowned locally";
     [ObservableProperty] private string detail = "Connect to begin. Transport connectivity does not confirm CNC readiness.";
     [ObservableProperty] private string? legacyPort;
@@ -39,6 +39,15 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
     public long ProgramLength { get; set; }
     public TransferMetrics? LatestMetrics { get; set; }
     public bool StartupHandled { get; set; }
+    public bool HasActiveProgram => Busy && CurrentProgram != null;
+    public bool ShowInterruption => !Busy && InterventionNeeded;
+
+    partial void OnBusyChanged(bool value)
+    {
+        if (value) return;
+        CurrentProgram = null;
+        Percent = 0;
+    }
 }
 public record LibraryEntry(string Name, string FullPath, long Size, DateTime Modified);
 public record LogEntry(string Time, string Machine, string Kind, string Message, string Hex, string Ascii);
@@ -114,7 +123,6 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         });
         if (Machines.Count == 0) Notification = "Welcome. Add a machine profile or use Add simulator profile to test without hardware.";
         SelectedMachine = Machines.FirstOrDefault(); OnPropertyChanged(nameof(MachineCount));
-        if (Machines.Any(m => m.InterventionNeeded)) Notification = "An earlier operation did not finish cleanly. Inspect the CNC and acknowledge the interruption before sending.";
         if (!shuttingDown && ConnectAtLaunch)
         {
             startupConnections = ConnectSavedMachinesAsync(startupStop.Token);
@@ -223,9 +231,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         var pending = new Queue<MachineItem>(Machines.Where(machine => machine.Profile.ConnectOnStartup));
         if (pending.Count == 0) return;
         int ready = 0, unavailable = 0;
-        bool showSummary = !Machines.Any(m => m.InterventionNeeded);
         const string startMessage = "Connecting to saved machines…";
-        if (showSummary) Notification = startMessage;
+        Notification = startMessage;
 
         // These workers resume on the UI dispatcher, so dequeuing and updating rows are serialized.
         async Task WorkerAsync()
@@ -298,9 +305,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             m.Owner = m.Profile.Connection == ConnectionKind.WaveshareTcp && m.Profile.TcpAccess == TcpAccess.SharedBroker
                 ? "Lease granted to this workstation"
                 : Environment.MachineName + " / " + Environment.UserName + " (local)";
-            m.Detail = m.InterventionNeeded
-                ? "Inspect the CNC and acknowledge the earlier interrupted session before sending."
-                : "Connected. Select a program to transfer.";
+            m.Detail = "Connected. Select a program to transfer.";
         }, token); }
         catch (Exception ex) { m.Detail = ex.Message; throw; }
     }
@@ -347,8 +352,6 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         store.SetSetting("interrupted:" + machine.Profile.Id, "true");
         machine.Bridge = bridge;
         machine.Status = "Opening legacy bridge";
-        machine.CurrentProgram = $"Legacy COM · {port}";
-        machine.Percent = 0;
         machine.LegacyDetail = $"Opening {port} and {machine.Profile.Endpoint}…";
         var started = DateTimeOffset.UtcNow;
         string result = "Bridge stopped";
@@ -377,9 +380,9 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             machine.Owner = "Unowned locally";
             machine.InterventionNeeded = bridge.Opened;
             if (!bridge.Opened) store.SetSetting("interrupted:" + machine.Profile.Id, "false");
-            machine.Status = bridge.Opened ? "Bridge stopped · inspect CNC" : "Bridge unavailable";
-            machine.LegacyDetail = bridge.Opened ? $"{result}. Close the legacy program's port and inspect the CNC and buffered data before restarting." : result;
-            Notification = machine.LegacyDetail;
+            machine.Status = bridge.Opened ? "Disconnected" : "Passthrough unavailable";
+            machine.Detail = "Connect to transfer a program from OpenCNC Link.";
+            machine.LegacyDetail = result;
             if (bridge.Opened)
             {
                 await store.RecordAsync(new(Guid.NewGuid(), machine.Profile.Id, machine.Profile.Name, port, started, DateTimeOffset.UtcNow,
@@ -473,9 +476,20 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
                 await using var input = new FileStream(snapshot, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
                 result = await m.Session!.SendAsync(input, dnc, token);
             }
-            m.Detail = result.Message; Notification = $"{m.Profile.Name}: {result.Message}";
             if (result.State is TransferState.EstimatedSerialDrainComplete or TransferState.LocalTransmissionComplete)
-            { m.LastTransfer = DateTime.Now.ToString("g") + " (unconfirmed)"; m.InterventionNeeded = false; store.SetSetting("interrupted:" + m.Profile.Id, "false"); }
+            {
+                m.Detail = result.Message;
+                Notification = $"{m.Profile.Name}: {result.Message}";
+                m.LastTransfer = DateTime.Now.ToString("g") + " (unconfirmed)";
+                m.InterventionNeeded = false;
+                store.SetSetting("interrupted:" + m.Profile.Id, "false");
+            }
+            else m.Detail = result.State == TransferState.Cancelled ? "Transfer cancelled." : "Transfer stopped before completion.";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            m.Detail = "Transfer cancelled.";
+            result = new(TransferState.Cancelled, m.LatestMetrics?.BytesHandedToTransport ?? 0, null, m.Detail);
         }
         catch (Exception ex) { result = new(token.IsCancellationRequested ? TransferState.Cancelled : TransferState.Error, m.LatestMetrics?.BytesHandedToTransport ?? 0, null, ex.Message); throw; }
         finally
@@ -502,10 +516,13 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         m.Busy = true; m.Cancellation = new(); var token = m.Cancellation.Token; m.CurrentProgram = Path.GetFileName(dialog.FileName);
         m.InterventionNeeded = true; store.SetSetting("interrupted:" + m.Profile.Id, "true");
         m.RunningOperation = Task.Run(async () => { await using var stream = new FileStream(dialog.FileName, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096, true); await m.Session.ReceiveAsync(stream, TimeSpan.FromSeconds(60), token); });
-        Notification = "Receiving. Start PUNCH at the CNC. Cancel to finish capture; the file remains partial until you verify it.";
+        m.Detail = "Receiving. Start PUNCH at the CNC. Cancel to finish the partial capture.";
         try { await m.RunningOperation; }
+        catch (IOException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally
         {
+            m.Detail = "Capture stopped. Verify the partial file before using it.";
             m.Busy = false; m.Cancellation.Dispose(); m.Cancellation = null; m.RunningOperation = null;
             var length = File.Exists(dialog.FileName) ? new FileInfo(dialog.FileName).Length : 0;
             await store.RecordAsync(new(Guid.NewGuid(), m.Profile.Id, m.Profile.Name, dialog.FileName, started, DateTimeOffset.UtcNow, "Receive", "PartialCapture", length, "Capture stopped; verify contents and ending before renaming the partial file.", ""));
@@ -548,14 +565,17 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             }
         });
     }
-    [RelayCommand] private void Cancel() { SelectedMachine?.Cancellation?.Cancel(); Notification = "Cancellation requested. Already-buffered bytes cannot be recalled; machine motion may continue."; }
+    [RelayCommand] private void Cancel() => SelectedMachine?.Cancellation?.Cancel();
     [RelayCommand] private void Pause() => SelectedMachine?.Session?.SetManualPause(true);
     [RelayCommand] private void Resume() => SelectedMachine?.Session?.SetManualPause(false);
     [RelayCommand] private async Task AcknowledgeAsync() => await Guard(() =>
     {
         var m = RequireMachine(); RequireIdle(m);
-        if (MessageBox.Show("Confirm you have inspected the CNC and converter queues. Restart safety is unknown. This only clears the interruption latch; it does not restart the program or stop machine motion.", "Acknowledge interrupted session", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
-        { m.Session?.AcknowledgeInterruption(); m.InterventionNeeded = false; store.SetSetting("interrupted:" + m.Profile.Id, "false"); }
+        if (!m.InterventionNeeded && m.Session?.RequiresAcknowledgment != true) return Task.CompletedTask;
+        if (m.Session is { RequiresAcknowledgment: true } session) session.AcknowledgeInterruption();
+        store.SetSetting("interrupted:" + m.Profile.Id, "false");
+        m.InterventionNeeded = false;
+        m.Detail = m.Session?.State == ConnectionState.Connected ? "Connected. Select a program to transfer." : "Select a program when ready to transfer.";
         return Task.CompletedTask;
     });
     [RelayCommand] private async Task TestConnectionAsync() => await Guard(async () =>
@@ -717,14 +737,19 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             if (m.Session is { } s)
             {
                 if (s.State is not (ConnectionState.Error or ConnectionState.Disconnected) || m.Status is not ("In use on another PC" or "Connection unavailable"))
-                    m.Status = s.IsBusy ? s.Flow.State.ToString() : m.InterventionNeeded ? "Transfer interrupted" : s.State.ToString();
+                    m.Status = s.IsBusy ? s.Flow.State.ToString() : s.State == ConnectionState.TransferInterrupted ? "Transfer stopped" : s.State.ToString();
                 m.LastConnection = s.LastConnected?.ToLocalTime().ToString("g") ?? "Never";
                 if (m.Profile.Connection == ConnectionKind.WaveshareTcp && m.Profile.TcpAccess == TcpAccess.SharedBroker)
                     m.Owner = s.State is ConnectionState.Connected ? "Lease granted to this workstation" : "No confirmed broker lease";
             }
             if (pendingMetrics.TryRemove(m.Profile.Id, out var metrics))
             {
-                m.LatestMetrics = metrics; m.Detail = metrics.Message; m.Percent = m.ProgramLength > 0 ? metrics.BytesHandedToTransport * 100d / m.ProgramLength : 0;
+                m.LatestMetrics = metrics;
+                if (m.HasActiveProgram)
+                {
+                    m.Detail = metrics.Message;
+                    m.Percent = m.ProgramLength > 0 ? metrics.BytesHandedToTransport * 100d / m.ProgramLength : 0;
+                }
                 if (m == SelectedMachine) ShowMetrics(metrics);
             }
         }

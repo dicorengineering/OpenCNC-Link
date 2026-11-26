@@ -22,7 +22,7 @@ You can also pass a program path as the first command-line argument to `OpenCnc.
 
 Progress counts bytes accepted locally. Completion distinguishes local transmission and estimated serial drain. No raw TCP/serial status proves CNC receipt. Verify at the control after every transfer. FTP success additionally requires matching remote SIZE; it does not validate CNC interpretation.
 
-**Pause** is independent of CNC flow; **Resume** cannot override XOFF. **Cancel** (`Esc`) stops new attempts and closes an active stream. Bytes already queued outside the application cannot be recalled. A failed/cancelled operation records an interruption latch that survives app restart. Inspect the CNC and converter, then use **Acknowledge interruption**. Acknowledging never resumes or restarts a program.
+**Pause** is independent of CNC flow. **Resume** cannot override XOFF. **Cancel** (`Esc`) stops new attempts and closes an active stream. Bytes already queued outside the application cannot be recalled. After an interruption, the machine details show a notice that survives app restart. Check the CNC and converter queues, then click **Acknowledge** beside the notice. Start the next transfer separately.
 
 ## Receive
 

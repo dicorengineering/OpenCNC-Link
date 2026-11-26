@@ -83,14 +83,11 @@
         </TextBlock>
         <TextBlock Text="{Binding Profile.Endpoint}" ToolTip="{Binding Profile.Endpoint}" FontFamily="Consolas" Margin="0,8,0,3" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
-        <StackPanel x:Name="MachineTransfer">
+        <StackPanel Visibility="{Binding HasActiveProgram, Converter={StaticResource ShowWhenTrue}}">
          <ProgressBar Value="{Binding Percent}" Maximum="100" Margin="0,8,0,5"/>
          <TextBlock Text="{Binding CurrentProgram}" Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentProgram}"/>
         </StackPanel>
        </StackPanel>
-       <DataTemplate.Triggers>
-        <DataTrigger Binding="{Binding CurrentProgram}" Value="No active program"><Setter TargetName="MachineTransfer" Property="Visibility" Value="Collapsed"/></DataTrigger>
-       </DataTemplate.Triggers>
       </DataTemplate>
      </ListBox.ItemTemplate>
     </ListBox>
@@ -112,10 +109,14 @@
    <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Background="Transparent" ToolTip="Drag to resize machine list" AutomationProperties.Name="Resize machine list"/>
    <Grid Grid.Column="2"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="7" Padding="16,12" Margin="0,0,0,12">
-     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="Connect" Command="{Binding ConnectCommand}"/><Button Content="Reconnect" Command="{Binding ReconnectCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Disconnect" Command="{Binding DisconnectCommand}" Margin="0"/></StackPanel><StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding SelectedMachine.Profile.Name, FallbackValue=Select a machine}" FontSize="23" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding SelectedMachine.Profile.ConnectionLabel}" Foreground="{DynamicResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/></StackPanel></DockPanel>
       <WrapPanel Grid.Row="1" Margin="0,9,0,6"><TextBlock Text="{Binding SelectedMachine.Status}" Foreground="{DynamicResource Accent}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Profile.Endpoint}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Profile.Framing}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,0,18,0"/><TextBlock Text="{Binding SelectedMachine.Owner}" Foreground="{DynamicResource Muted}"/></WrapPanel>
       <TextBlock Grid.Row="2" Text="{Binding SelectedMachine.Detail}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
+      <WrapPanel Grid.Row="3" Margin="0,6,0,0" Visibility="{Binding SelectedMachine.ShowInterruption, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}">
+       <TextBlock Text="Transfer interrupted. Check the CNC and converter queues before retrying." Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <Button Content="Acknowledge" Command="{Binding AcknowledgeCommand}" ToolTip="Clear this notice after checking the control and queues" AutomationProperties.Name="Acknowledge interruption" Padding="8,3" MinHeight="25" Margin="0"/>
+      </WrapPanel>
      </Grid>
     </Border>
     <Grid Grid.Row="1" Margin="0,0,0,12" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -133,9 +134,8 @@
       </DockPanel>
       <TextBlock Grid.Row="2" Text="{Binding ProgramSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,10,0,10" MaxHeight="51" TextTrimming="CharacterEllipsis" ToolTip="{Binding ProgramSummary}"/>
       <StackPanel Grid.Row="3">
-       <ProgressBar Value="{Binding SelectedMachine.Percent}" Maximum="100" Height="6" Margin="0,0,0,10"/>
+       <ProgressBar Value="{Binding SelectedMachine.Percent}" Maximum="100" Height="6" Margin="0,0,0,10" Visibility="{Binding SelectedMachine.HasActiveProgram, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
        <WrapPanel><Button Content="Send program" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}" ToolTip="Ctrl+Enter"/><Button Content="DNC drip-feed" Command="{Binding DripFeedCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Receive" Command="{Binding ReceiveCommand}"/><Button Content="Pause" Command="{Binding PauseCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Resume" Command="{Binding ResumeCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/><Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip="Esc — cannot recall already-buffered bytes"/></WrapPanel>
-       <Button Content="Acknowledge interruption" Command="{Binding AcknowledgeCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="{Binding SelectedMachine.InterventionNeeded, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
       </StackPanel>
      </Grid></TabItem>
      <TabItem Header="Remote files" Visibility="{Binding RemoteFilesVisible, Converter={StaticResource ShowWhenTrue}}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions><DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="Browse" Command="{Binding BrowseRemoteCommand}"/><Button DockPanel.Dock="Right" Content="Up" Command="{Binding RemoteUpCommand}"/><TextBox Text="{Binding RemoteDirectory}" Margin="0,0,8,0"/></DockPanel><DataGrid Grid.Row="1" ItemsSource="{Binding RemoteFiles}" SelectedItem="{Binding SelectedRemote}" MouseDoubleClick="RemoteDoubleClick"><DataGrid.Columns><DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/><DataGridCheckBoxColumn Header="Folder" Binding="{Binding IsDirectory}"/><DataGridTextColumn Header="Bytes" Binding="{Binding Size}" Width="100"/></DataGrid.Columns></DataGrid><WrapPanel Grid.Row="2" Margin="0,12,0,0"><Button Content="Open folder" Command="{Binding OpenRemoteFolderCommand}"/><Button Content="Upload selected program" Command="{Binding SendCommand}"/><Button Content="Download" Command="{Binding DownloadRemoteCommand}"/><Button Content="Rename" Command="{Binding RenameRemoteCommand}"/><Button Content="Delete…" Command="{Binding DeleteRemoteCommand}"/></WrapPanel></Grid></TabItem>
@@ -158,7 +158,6 @@
        <WrapPanel Margin="0,0,0,12">
         <Button Content="Start passthrough" Style="{StaticResource PrimaryButton}" Command="{Binding StartLegacyBridgeCommand}"/>
         <Button Content="Stop passthrough" Command="{Binding StopLegacyBridgeCommand}"/>
-        <Button Content="Acknowledge interruption" Command="{Binding AcknowledgeCommand}" Visibility="{Binding SelectedMachine.InterventionNeeded, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
        </WrapPanel>
        <TextBlock Text="{Binding SelectedMachine.LegacyDetail, FallbackValue=Select a Waveshare profile.}" TextWrapping="Wrap"/>
        <TextBlock Text="The Windows COM pair must already exist. Use file transfer mode and validate with the simulator before connecting a CNC." Style="{StaticResource MutedText}" Margin="0,10,0,0"/>

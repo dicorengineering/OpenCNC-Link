@@ -3,10 +3,10 @@ Unicode True
 !include "x64.nsh"
 !include "Sections.nsh"
 !ifndef VERSION
-!define VERSION "0.1.5"
+!define VERSION "0.1.6"
 !endif
 !ifndef WINDOWS_VERSION
-!define WINDOWS_VERSION "0.1.5.0"
+!define WINDOWS_VERSION "0.1.6.0"
 !endif
 Name "OpenCNC Link"
 OutFile "${OUTPUT}"
