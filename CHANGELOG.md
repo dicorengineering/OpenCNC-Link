@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 — 2026-11-26 — Experimental
+
+- Registered a stable Windows app identity with visual assets for Start and Search.
+- Matched the main title bar and frame to the selected theme, including on Windows 10.
+- Made **Remove** available in Basic mode. Idle built-in loopback simulator profiles can be removed after an interrupted test.
+- Made **COM passthrough** available in both views for Waveshare profiles. Starting it can replace the same machine's idle native connection.
+
 ## 0.1.4 — 2026-11-26 — Experimental
 
 - Packaged the experimental FANUC FOCAS2 and HEIDENHAIN LSV2 native program transfer profiles. Optional runtimes are installed separately.

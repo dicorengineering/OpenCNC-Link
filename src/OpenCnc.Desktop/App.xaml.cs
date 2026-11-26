@@ -15,6 +15,13 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--identify-start-menu-shortcut"])
+        {
+            try { StartMenuIdentity.IdentifyShortcut(); Shutdown(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { Shutdown(1); }
+            return;
+        }
+        StartMenuIdentity.IdentifyProcess();
         var directoryHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(Path.GetFullPath(DataDirectory)).ToUpperInvariant())));
         instance = new Mutex(true, "Local\\OpenCncLink-" + directoryHash, out bool firstInstance);
         bool launchedAtSignIn = e.Args.FirstOrDefault() == "--startup";

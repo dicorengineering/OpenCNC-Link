@@ -2,9 +2,11 @@ using System.ComponentModel;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 namespace OpenCnc.Desktop;
 public partial class MainWindow : Window
 {
@@ -14,6 +16,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent(); Width = Math.Min(Width, SystemParameters.WorkArea.Width - 30); Height = Math.Min(Height, SystemParameters.WorkArea.Height - 30); vm = new(); DataContext = vm;
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/OpenCncLink.ico"));
+        if (!NativeWindowFrame.SupportsThemeColors && !SystemParameters.HighContrast) ConfigureThemedCaption();
+        SourceInitialized += (_, _) => NativeWindowFrame.Apply(this, Theme.Current == "dark");
         Loaded += async (_, _) =>
         {
             await vm.InitializeAsync();
@@ -23,6 +27,42 @@ public partial class MainWindow : Window
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Preview)) RenderPreview(); };
         RenderPreview();
     }
+    private void ConfigureThemedCaption()
+    {
+        var resize = SystemParameters.WindowResizeBorderThickness;
+        const double height = 34;
+        WindowStyle = WindowStyle.None;
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = Math.Max(0, height - resize.Top),
+            ResizeBorderThickness = resize,
+            GlassFrameThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false
+        });
+        ThemedCaption.Height = height;
+        ThemedCaption.Visibility = Visibility.Visible;
+        StateChanged += (_, _) => UpdateCaptionButtons();
+        UpdateCaptionButtons();
+    }
+
+    private void UpdateCaptionButtons()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        string action = maximized ? "Restore" : "Maximize";
+        Frame.BorderThickness = maximized ? new Thickness(0) : new Thickness(1);
+        CaptionSize.Content = maximized ? "\uE923" : "\uE922";
+        CaptionSize.ToolTip = action;
+        AutomationProperties.SetName(CaptionSize, action);
+    }
+
+    private void MinimizeCaption(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void ResizeCaption(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    private void CloseCaption(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
     private void RenderPreview()
     {
         var paragraph = new Paragraph { Margin = new Thickness(0) }; var text = vm.Preview;

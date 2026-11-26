@@ -1,6 +1,6 @@
 # Legacy software over a virtual COM port
 
-Use **Legacy COM** when older transfer software requires a local Windows COM port. OpenCNC Link opens one end of an existing virtual null-modem pair and forwards the data in both directions through the selected Waveshare TCP profile. The other end is the port you select in the older software.
+Use **COM passthrough** when older transfer software requires a local Windows COM port. This tab appears when a Waveshare profile is selected in either view. OpenCNC Link opens one end of an existing virtual null-modem pair and forwards the data in both directions through the selected Waveshare TCP profile. The other end is the port you select in the older software.
 
 ## Set up the pair
 
@@ -12,10 +12,10 @@ The [com0com project](https://com0com.sourceforge.net/) describes one virtual pa
 
 ## Transfer a file
 
-1. Close the legacy software's port. Select the Waveshare profile in OpenCNC Link, then disconnect any native session to that CNC. The profile can use **Direct** or **Shared broker** access.
-2. Open **Legacy COM**, refresh the COM list, select the OpenCNC side (`COM12` in this example), and click **Start bridge**. Wait for **Bridge active**.
+1. Close the legacy software's port and select the Waveshare profile in OpenCNC Link. The profile can use **Direct** or **Shared broker** access.
+2. Open **COM passthrough**, refresh the COM list, select the OpenCNC side (`COM12` in this example), and click **Start passthrough**. Wait for **Bridge active**. OpenCNC closes an idle native connection to that machine before opening the bridge. It refuses the switch while a transfer is running.
 3. Select the other end (`COM13`) in the legacy software. Initiate its normal file-transfer procedure. OpenCNC's native program send and receive commands are unavailable on that machine while bridging.
-4. Confirm the result at the CNC. Close the legacy port, choose **Stop bridge**, then acknowledge the stopped session after inspecting the control and queues. This releases the connection for other workstations. Starting a new bridge is a deliberate operator action.
+4. Confirm the result at the CNC. Close the legacy port, choose **Stop passthrough**, then acknowledge the stopped session after inspecting the control and queues. This releases the connection for other workstations. Starting a new bridge is a deliberate operator action.
 
 The bridge forwards program bytes unchanged in bounded bursts using the profile's pacing, and forwards incoming control bytes to the legacy application. For an XON/XOFF profile it also honors XOFF locally. A Windows driver or converter can still buffer bytes outside the bridge. Raw TCP cannot relay physical RTS/CTS or DTR/DSR pins, change the converter's serial framing, or confirm receipt at the CNC. A disconnect closes both sides without retry or replay. Inspect the legacy program's pending data before reopening its port. The bridge is intended for fallback file transfer. Physical DNC and actual legacy application and driver compatibility require separate commissioning.
 

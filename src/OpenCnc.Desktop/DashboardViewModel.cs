@@ -83,11 +83,12 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private bool monitorPayload;
     [ObservableProperty] private bool groupMachines = true;
     [ObservableProperty] private int selectedTab;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(BasicMode), nameof(RemoteFilesVisible), nameof(ModeSwitchLabel))] private bool advancedMode;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(BasicMode), nameof(RemoteFilesVisible), nameof(ComPassthroughVisible), nameof(ModeSwitchLabel))] private bool advancedMode;
     [ObservableProperty] private bool connectAtLaunch = true;
     public bool BasicMode => !AdvancedMode;
     public string ModeSwitchLabel => AdvancedMode ? "Switch to Basic" : "Switch to Advanced";
     public bool RemoteFilesVisible => AdvancedMode || SelectedMachine?.Profile.Connection == ConnectionKind.Ftp;
+    public bool ComPassthroughVisible => AdvancedMode || SelectedMachine?.Profile.Connection == ConnectionKind.WaveshareTcp;
     public string MachineCount => $"{Machines.Count} machines configured";
     public string VersionLabel => $"v{AppVersion} · EXPERIMENTAL";
     private static string AppVersion => typeof(DashboardViewModel).Assembly.GetName().Version!.ToString(3);
@@ -128,7 +129,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     partial void OnSelectedMachineChanged(MachineItem? value)
     {
         OnPropertyChanged(nameof(RemoteFilesVisible));
-        if (!RemoteFilesVisible && SelectedTab == 1) SelectedTab = 0;
+        OnPropertyChanged(nameof(ComPassthroughVisible));
+        KeepSelectedTabVisible();
         if (value == null) return;
         LibraryPath = value.Profile.LibraryPath; RemoteDirectory = value.Profile.Ftp.RemoteDirectory; RemoteFiles.Clear(); SelectedRemote = null;
         speeds.Clear(); GraphPoints = new(); if (value.LatestMetrics != null) ShowMetrics(value.LatestMetrics);
@@ -139,7 +141,13 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     partial void OnAdvancedModeChanged(bool value)
     {
         store.SetSetting("view-mode", value ? "advanced" : "basic");
-        if (!value && (SelectedTab > 1 || (SelectedTab == 1 && !RemoteFilesVisible))) SelectedTab = 0;
+        KeepSelectedTabVisible();
+    }
+    private void KeepSelectedTabVisible()
+    {
+        if ((SelectedTab == 1 && !RemoteFilesVisible) ||
+            (SelectedTab is >= 2 and <= 4 && !AdvancedMode) ||
+            (SelectedTab == 5 && !ComPassthroughVisible)) SelectedTab = 0;
     }
     partial void OnSelectedProgramChanged(LibraryEntry? value) { if (value != null) _ = Guard(() => LoadProgramAsync(value.FullPath)); }
     partial void OnMonitorPayloadChanged(bool value) { foreach (var m in Machines) if (m.Session != null) m.Session.MonitorPayload = value; }
@@ -173,7 +181,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         if (editor.ShowDialog() != true) return;
         await store.SaveAsync(editor.Profile); credentials.Save(editor.Profile.Id, editor.Password); m.Profile = editor.Profile; m.Status = "Disconnected"; MachineView.Refresh();
         OnPropertyChanged(nameof(RemoteFilesVisible));
-        if (!RemoteFilesVisible && SelectedTab == 1) SelectedTab = 0;
+        OnPropertyChanged(nameof(ComPassthroughVisible));
+        KeepSelectedTabVisible();
     });
     [RelayCommand] private async Task DuplicateMachineAsync() => await Guard(async () =>
     {
@@ -182,11 +191,27 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     });
     [RelayCommand] private async Task RemoveMachineAsync() => await Guard(async () =>
     {
-        var m = RequireMachine(); RequireIdle(m); RequireAcknowledged(m);
-        m.StartupHandled = true;
-        if (MessageBox.Show($"Remove profile {m.Profile.Name}? Transfer history will remain.", "Remove machine", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        if (m.Session != null) await m.Session.DisposeAsync(); await store.DeleteAsync(m.Profile.Id); credentials.Delete(m.Profile.Id); Machines.Remove(m); SelectedMachine = Machines.FirstOrDefault(); OnPropertyChanged(nameof(MachineCount));
+        var machine = RequireMachine();
+        RequireIdle(machine);
+        if (!IsBuiltInSimulator(machine.Profile)) RequireAcknowledged(machine);
+        machine.StartupHandled = true;
+        if (MessageBox.Show($"Remove profile {machine.Profile.Name}? Transfer history will remain.", "Remove machine", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        await RunOperationAsync(machine, async _ =>
+        {
+            await CloseNativeSessionAsync(machine);
+            await store.DeleteAsync(machine.Profile.Id);
+            credentials.Delete(machine.Profile.Id);
+            Machines.Remove(machine);
+            if (SelectedMachine == null || SelectedMachine == machine) SelectedMachine = Machines.FirstOrDefault();
+            OnPropertyChanged(nameof(MachineCount));
+            Notification = $"Removed {machine.Profile.Name}.";
+        });
     });
+
+    private static bool IsBuiltInSimulator(MachineProfile profile) =>
+        profile.Connection == ConnectionKind.WaveshareTcp && profile.TcpAccess == TcpAccess.Direct &&
+        profile.Host == "127.0.0.1" && profile.Port == 4196 && profile.Manufacturer == "OpenCNC" &&
+        profile.Model == "Finite-buffer test receiver" && profile.CommissioningNotes == "Simulator only; not a hardware validation.";
     [RelayCommand(AllowConcurrentExecutions = true)] private async Task ConnectAsync() => await Guard(async () =>
     {
         var m = RequireMachine();
@@ -282,9 +307,17 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     }
     [RelayCommand] private async Task DisconnectAsync() => await Guard(async () =>
     {
-        var m = RequireMachine(); RequireIdle(m); m.StartupHandled = true; if (m.Session != null) { await m.Session.DisposeAsync(); m.Session = null; }
+        var m = RequireMachine(); RequireIdle(m); m.StartupHandled = true;
+        await RunOperationAsync(m, _ => CloseNativeSessionAsync(m));
         m.Status = "Disconnected"; m.Owner = "Unowned locally";
     });
+
+    private static async Task CloseNativeSessionAsync(MachineItem machine)
+    {
+        if (machine.Session is not { } session) return;
+        await session.DisposeAsync();
+        machine.Session = null;
+    }
     [RelayCommand] private async Task ReconnectAsync() => await Guard(async () =>
     {
         var m = RequireMachine(); RequireIdle(m);
@@ -307,9 +340,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         RequireAcknowledged(machine);
         machine.StartupHandled = true;
         if (machine.Profile.Connection != ConnectionKind.WaveshareTcp) throw new InvalidOperationException("Select a Waveshare TCP profile first.");
-        if (machine.Session != null) throw new InvalidOperationException("Disconnect the native OpenCNC session before starting the legacy COM bridge.");
         if (machine.LegacyPort is not { Length: > 0 } port || !LegacyPorts.Contains(port, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Select OpenCNC Link's end of an installed virtual COM pair, then click Start bridge.");
+            throw new InvalidOperationException("Select OpenCNC Link's end of an installed virtual COM pair, then click Start passthrough.");
 
         var bridge = new LegacyComBridge(machine.Profile, port, new TransportFactory());
         store.SetSetting("legacy-com:" + machine.Profile.Id, port);
@@ -324,7 +356,12 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         CancellationToken operationToken = default;
         try
         {
-            await RunOperationAsync(machine, token => { operationToken = token; return bridge.RunAsync(token); });
+            await RunOperationAsync(machine, async token =>
+            {
+                operationToken = token;
+                await CloseNativeSessionAsync(machine);
+                await bridge.RunAsync(token);
+            });
         }
         catch (Exception) when (operationToken.IsCancellationRequested) { }
         catch (OperationCanceledException)
@@ -674,7 +711,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         {
             if (m.Bridge is { Opened: true } bridge)
             {
-                m.Status = bridge.Flow.Blocked ? bridge.Flow.State.ToString() : "Legacy COM bridge active";
+                m.Status = bridge.Flow.Blocked ? bridge.Flow.State.ToString() : "COM passthrough active";
                 m.Owner = m.Profile.TcpAccess == TcpAccess.SharedBroker ? "Broker lease granted to this workstation" : "Legacy bridge on this PC";
                 m.LegacyDetail = $"Bridge active · {bridge.BytesToConverter:N0} B to TCP · {bridge.BytesToComPort:N0} B to COM. Open the paired port in your legacy software.";
             }

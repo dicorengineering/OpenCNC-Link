@@ -6,7 +6,7 @@ Add a profile with a descriptive name, exact control model and department/locati
 
 Use **Edit**, **Copy**, **Remove**, and profile import/export. Imports create new IDs, exclude credentials and disable hardware DNC commissioning. Search matches names, models, manufacturer and group. Turn grouping off for a flat dashboard. Themes and grouping persist locally.
 
-**Basic** shows the machine list, file preview and routine transfer actions. Switch to **Advanced** for the folder library, diagnostics, activity and history, DNC controls, profile import/export and the legacy bridge. The chosen view is saved locally. [Legacy COM setup](legacy-com.md).
+**Basic** shows the machine list, file preview and routine transfer actions. Select a Waveshare machine to see **COM passthrough**. Switch to **Advanced** for the folder library, diagnostics, activity and history, DNC controls, and profile import/export. The chosen view is saved locally. [COM passthrough setup](legacy-com.md).
 
 Open **Settings** to control launch at Windows sign-in and whether saved machines connect when the app opens. With startup connection enabled, the app opens TCP/serial connections and checks the configured FTP directories in the background. A failed connection does not stop attempts for the other machines. Cancel an in-progress attempt or disconnect an idle connection from the selected machine. Shared broker connections reserve their CNC. Exclude individual machines using **Connect when OpenCNC Link opens** in the profile editor.
 

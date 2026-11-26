@@ -3,10 +3,10 @@ Unicode True
 !include "x64.nsh"
 !include "Sections.nsh"
 !ifndef VERSION
-!define VERSION "0.1.4"
+!define VERSION "0.1.5"
 !endif
 !ifndef WINDOWS_VERSION
-!define WINDOWS_VERSION "0.1.4.0"
+!define WINDOWS_VERSION "0.1.5.0"
 !endif
 Name "OpenCNC Link"
 OutFile "${OUTPUT}"
@@ -39,7 +39,11 @@ Section "OpenCNC Link"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\OpenCNC Link"
   CreateShortcut "$SMPROGRAMS\OpenCNC Link\OpenCNC Link.lnk" "$INSTDIR\OpenCnc.Desktop.exe" "" "$INSTDIR\OpenCncLink-Search.ico" 0
-  ; Notify the shell about this link only. Its explicit icon path also changes on upgrade from 0.1.3.
+  ExecWait '"$INSTDIR\OpenCnc.Desktop.exe" --identify-start-menu-shortcut' $0
+  ${If} $0 != 0
+    DetailPrint "Could not register the OpenCNC Link Start menu identity. The shortcut can still launch the application."
+  ${EndIf}
+  ; Refresh the link and its visual assets after setting the application identity.
   System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\OpenCNC Link\OpenCNC Link.lnk", p 0)'
   CreateShortcut "$SMPROGRAMS\OpenCNC Link\CNC simulator.lnk" "$INSTDIR\Simulator\OpenCnc.Simulator.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenCNCLink" "DisplayName" "OpenCNC Link"

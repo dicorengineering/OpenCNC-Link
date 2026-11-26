@@ -11,5 +11,6 @@ public static class Theme
         Set("Background", dark ? "#10151D" : "#F2F5F8"); Set("Surface", dark ? "#19212C" : "#FFFFFF"); Set("SurfaceRaised", dark ? "#222D3B" : "#EAF0F5");
         Set("Text", dark ? "#EDF3F8" : "#142333"); Set("Muted", dark ? "#A4B3C4" : "#526477"); Set("Line", dark ? "#314052" : "#CDD7E2");
         Set("Accent", dark ? "#5ED4C4" : "#007C72"); Set("AccentText", dark ? "#092A28" : "#FFFFFF"); Set("Warning", dark ? "#E9BE76" : "#875500");
+        if (Application.Current.MainWindow is { } mainWindow) NativeWindowFrame.Apply(mainWindow, dark);
     }
 }

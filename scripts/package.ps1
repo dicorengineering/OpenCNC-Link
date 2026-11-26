@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.4', [string]$NsisCompiler = '', [switch]$SkipTests)
+param([string]$Version = '0.1.5', [string]$NsisCompiler = '', [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Version must be a semantic version such as 0.1.0 or 0.1.0-beta.1.' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -18,6 +18,8 @@ foreach ($project in @('Desktop','Simulator','Broker')) {
 }
 Copy-Item -LiteralPath README.md,LICENSE,CHANGELOG.md,THIRD-PARTY-NOTICES.md -Destination $output -Force
 Copy-Item -LiteralPath 'src/OpenCnc.Desktop/Assets/OpenCncLink.ico' -Destination (Join-Path $output 'OpenCncLink-Search.ico') -Force
+Copy-Item -LiteralPath 'src/OpenCnc.Desktop/OpenCnc.Desktop.VisualElementsManifest.xml' -Destination $output -Force
+Copy-Item -LiteralPath 'src/OpenCnc.Desktop/Assets/ShellAssets' -Destination $output -Recurse -Force
 foreach ($folder in @('docs','examples','licenses')) { if (Test-Path $folder) { Copy-Item -LiteralPath $folder -Destination $output -Recurse -Force } }
 $zip = Join-Path $root "artifacts/OpenCncLink-$Version-win-x64.zip"
 Compress-Archive -Path "$output/*" -DestinationPath $zip -Force
