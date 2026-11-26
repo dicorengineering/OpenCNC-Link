@@ -193,9 +193,12 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     {
         var machine = RequireMachine();
         RequireIdle(machine);
-        if (!IsBuiltInSimulator(machine.Profile)) RequireAcknowledged(machine);
         machine.StartupHandled = true;
-        if (MessageBox.Show($"Remove profile {machine.Profile.Name}? Transfer history will remain.", "Remove machine", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        bool interrupted = machine.InterventionNeeded || machine.Session?.RequiresAcknowledgment == true;
+        string confirmation = $"Remove profile {machine.Profile.Name}? Transfer history will remain.";
+        if (interrupted) confirmation += "\n\nAn earlier operation was interrupted. Inspect any attached CNC and converter queues before confirming removal.";
+        if (MessageBox.Show(confirmation, "Remove machine", MessageBoxButton.YesNo,
+            interrupted ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await RunOperationAsync(machine, async _ =>
         {
             await CloseNativeSessionAsync(machine);
@@ -208,10 +211,6 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         });
     });
 
-    private static bool IsBuiltInSimulator(MachineProfile profile) =>
-        profile.Connection == ConnectionKind.WaveshareTcp && profile.TcpAccess == TcpAccess.Direct &&
-        profile.Host == "127.0.0.1" && profile.Port == 4196 && profile.Manufacturer == "OpenCNC" &&
-        profile.Model == "Finite-buffer test receiver" && profile.CommissioningNotes == "Simulator only; not a hardware validation.";
     [RelayCommand(AllowConcurrentExecutions = true)] private async Task ConnectAsync() => await Guard(async () =>
     {
         var m = RequireMachine();
