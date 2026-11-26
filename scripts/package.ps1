@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.8', [string]$NsisCompiler = '', [switch]$SkipTests)
+param([string]$Version = '0.1.9', [string]$NsisCompiler = '', [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Version must be a semantic version such as 0.1.0 or 0.1.0-beta.1.' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -17,6 +17,7 @@ foreach ($project in @('Desktop','Simulator','Broker')) {
     if ($LASTEXITCODE) { throw "Publish failed: $project" }
 }
 Copy-Item -LiteralPath README.md,LICENSE,CHANGELOG.md,THIRD-PARTY-NOTICES.md -Destination $output -Force
+Copy-Item -LiteralPath 'scripts/install-focas-runtime.ps1' -Destination $output -Force
 Copy-Item -LiteralPath 'src/OpenCnc.Desktop/Assets/OpenCncLink.ico' -Destination (Join-Path $output 'OpenCncLink-Search.ico') -Force
 Copy-Item -LiteralPath 'src/OpenCnc.Desktop/OpenCnc.Desktop.VisualElementsManifest.xml' -Destination $output -Force
 Copy-Item -LiteralPath 'src/OpenCnc.Desktop/Assets/ShellAssets' -Destination $output -Recurse -Force

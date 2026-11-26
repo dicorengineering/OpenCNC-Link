@@ -5,10 +5,22 @@ OpenCNC Link exposes **FANUC FOCAS2 (experimental)** and **HEIDENHAIN LSV2 (expe
 ## FANUC FOCAS2
 
 1. Read the exact control series, model and software version from the CNC's **SYSTEM** screen and provide its serial number to FANUC. Confirm the control supports FOCAS2 Ethernet, its configured port, and CNC program folder functions. The FOCAS and FTP ports can differ. [FANUC CNC support](https://www.fanucamerica.com/support/cnc/technical-support).
-2. Ask FANUC or your authorized supplier for the full **Windows x64 FOCAS2 Ethernet package**. Keep `Fwlib64.dll` alongside the matching `Fwlibe64.dll` and the control-series companion supplied with it. The package includes `Fwlib30i64.dll` for the 31i family. Use **Settings → FANUC FOCAS2 runtime** to select `Fwlib64.dll`. A blank field uses `OPENCNC_FOCAS_DLL` if it was set in the process environment. [FANUC FOCAS2 Library](https://www.fanucamerica.com/products/software/cnc/focas2-library).
+2. Install the **Windows x64 FOCAS2 Ethernet runtime** using the public download procedure below or the full FANUC package from your supplier. Use **Settings → FANUC FOCAS2 runtime** to select `Fwlib64.dll`. A blank field uses `OPENCNC_FOCAS_DLL` if it was set in the process environment. [FANUC FOCAS2 Library](https://www.fanucamerica.com/products/software/cnc/focas2-library).
 3. Add a **FANUC FOCAS2** profile for the control's Ethernet address and port and set the allowed local file types. **Connect** checks the SDK connection and opens **CNC memory**. Use **Open / Preview** or double-click to open a folder or preview a program. **Up** returns to the parent. **Save to PC** writes a new local file. **Choose PC program** selects the local transfer source and **Send to this folder** confirms the viewed CNC destination. Uploads accept a single plain ASCII O-number program with `%` delimiters on separate lines. The app checks the target folder for an existing O-number before sending.
 
 For a Puma 2100Y, confirm which control is fitted on the CNC's **SYSTEM** screen and record its series, model and software version. Doosan's family brochure lists both Doosan-FANUC i and FANUC 31i variants. The lathe model alone leaves the exact FOCAS options and Ethernet configuration uncertain. [Doosan PUMA 2100/2600/3100 brochure](https://kautenburger.com/downloads/puma-2100-2600-3100-english.pdf).
+
+### Install the public runtime on another PC
+
+Use OpenCNC Link 0.1.9 or later. With the Windows account that will run OpenCNC Link, run the included `install-focas-runtime.ps1` from the extracted portable ZIP or the installed app's directory. The script downloads four DLLs from a pinned Ladder99 revision, checks their SHA-256 hashes and FANUC Authenticode signatures, and prints the full path to `Fwlib64.dll`. It can be run again to verify an existing copy. [Runtime install script](https://github.com/dicorengineering/OpenCNC-Link/blob/main/scripts/install-focas-runtime.ps1) · [Pinned public source](https://github.com/Ladder99/fanuc-cnc-api/tree/ff605dbf6f6e6ad2422736ffc9a261d4359fcbb4).
+
+```powershell
+& '.\install-focas-runtime.ps1'
+```
+
+Enter the returned path under **Settings → FANUC FOCAS2 runtime** and click **Save**. The standard location is `%LOCALAPPDATA%\OpenCncLink\Runtimes\FANUC-7.3.0.1\Fwlib64.dll`. For managed deployment, provision `OPENCNC_FOCAS_DLL` before launching OpenCNC Link and leave the Settings override blank. The runtime path is configured per workstation. Machine profile exports carry the CNC addresses and profile options.
+
+For an offline workstation, copy the verified `FANUC-7.3.0.1` directory from a connected PC and select its `Fwlib64.dll`. Keep `fwlibe64.dll` and the supplied series companions `fwlib30i64.dll` and `fwlib0iD64.dll` in the same folder. OpenCNC Link explicitly loads the Ethernet companion from that folder.
 
 The browser starts at `//CNC_MEM/` and uses folder functions on controls that expose them. **Program & transfer** also supports the original numeric O-number send and receive in the control's current folder. Use the vendor tool for Data Server, CF card, offsets, macro tables and backups. Protected entries can appear in the directory when the CNC exposes their metadata. A successful FOCAS response confirms that the service accepted the request. Verify the stored program on the CNC.
 
@@ -22,4 +34,4 @@ LSV2 mode provides direct program file exchange, not the full TNCremo feature se
 
 ## Verification boundary
 
-The FANUC transfer logic has automated tests using a simulated SDK session. The pinned LSV2 library is installed and its API is checked during development. Neither the actual FANUC SDK nor an iTNC 530 has completed a physical program transfer in this workspace. Validate with one unused sample program, confirm the control's stored file, and keep the vendor tools available until the exact control and software version are verified.
+The FANUC directory and transfer logic is tested using simulated SDK sessions. The pinned FANUC runtime is also checked for x64 architecture, exported functions, and local Ethernet initialization. A physical transfer on the Puma and iTNC 530 remains to be verified. Validate with one unused sample program and confirm the stored file on the control.

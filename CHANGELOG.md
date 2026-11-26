@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9 — 2026-11-26 — Experimental
+
+- Load the FANUC Ethernet companion directly from the selected runtime folder.
+- Add a repeatable runtime installer for the FANUC-signed Windows x64 DLLs from a pinned public source, with per-file hash and signature verification.
+
 ## 0.1.8 — 2026-11-26 — Experimental
 
 - Browse FANUC CNC memory folders and preview or save selected programs by their full CNC path.

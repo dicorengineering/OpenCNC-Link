@@ -196,6 +196,7 @@ public sealed partial class FocasProgramTransfer : INativeProgramTransfer
         [UnmanagedFunctionPointer(CallingConvention.Winapi)] public delegate short Transfer(ushort handle, ref int length, [In, Out] byte[] bytes);
 
         private readonly nint module;
+        private readonly nint ethernetModule;
         private readonly End free;
         private readonly ushort handle;
         private readonly BeginWrite startWrite;
@@ -207,10 +208,14 @@ public sealed partial class FocasProgramTransfer : INativeProgramTransfer
 
         public Session(string path, MachineProfile profile)
         {
-            module = NativeLibrary.Load(path, typeof(FocasProgramTransfer).Assembly,
-                DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.SafeDirectories);
+            const DllImportSearchPath search = DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.SafeDirectories;
+            var assembly = typeof(FocasProgramTransfer).Assembly;
+            string ethernetPath = Path.Combine(Path.GetDirectoryName(path)!, "Fwlibe64.dll");
+            // FANUC resolves the Ethernet DLL dynamically. Load the selected package's copy before opening a handle.
+            if (File.Exists(ethernetPath)) ethernetModule = NativeLibrary.Load(ethernetPath, assembly, search);
             try
             {
+                module = NativeLibrary.Load(path, assembly, search);
                 free = Export<End>("cnc_freelibhndl");
                 startWrite = Export<BeginWrite>("cnc_dwnstart3");
                 write = Export<Transfer>("cnc_download3");
@@ -220,7 +225,7 @@ public sealed partial class FocasProgramTransfer : INativeProgramTransfer
                 endRead = Export<End>("cnc_upend3");
                 Check(Export<Connect>("cnc_allclibhndl3")(profile.Host, (ushort)profile.Port, profile.ConnectTimeoutSeconds, out handle), "connect to the CNC");
             }
-            catch { NativeLibrary.Free(module); throw; }
+            catch { FreeModules(); throw; }
         }
 
         private T Export<T>(string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(module, name));
@@ -235,7 +240,13 @@ public sealed partial class FocasProgramTransfer : INativeProgramTransfer
         public void Dispose()
         {
             try { free(handle); }
-            finally { NativeLibrary.Free(module); }
+            finally { FreeModules(); }
+        }
+
+        private void FreeModules()
+        {
+            if (module != 0) NativeLibrary.Free(module);
+            if (ethernetModule != 0) NativeLibrary.Free(ethernetModule);
         }
     }
 }
