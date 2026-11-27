@@ -1,5 +1,7 @@
 # Mazak / Matrix / Nexus FTP guide
 
+For a Matrix Nexus using a Windows network folder with **DATA I/O**, see the [HD I/O setup guide for OpenCNC Link 0.1.15](mazak-matrix.md).
+
 The generic FTP adapter is implemented and tested against a local FTP server. **No Mazak control/firmware has been hardware-validated.** Ethernet/network readiness does not establish FTP-server availability or Mazatrol file-format compatibility.
 
 Obtain the exact machine/control manual and confirm the machine exposes an FTP server the PC may connect to. If the CNC is only an FTP client, this workflow is not sufficient. Determine whether options/licensing or approved server software are required from the machine supplier; OpenCNC does not install software on the control.
