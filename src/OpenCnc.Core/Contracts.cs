@@ -29,9 +29,20 @@ public sealed class MonotonicClock : IMonotonicClock
         }
     }
 }
-public record CommunicationEvent(DateTimeOffset Time, string Kind, string Message, string? Hex = null, string? Ascii = null);
+public record CommunicationEvent(DateTimeOffset Time, string Kind, string Message, string? Hex = null, string? Ascii = null, int PayloadLength = 0)
+{
+    internal static CommunicationEvent Create(string kind, string message, bool samplePayload, ReadOnlySpan<byte> data = default)
+    {
+        var time = DateTimeOffset.UtcNow;
+        if (!samplePayload || data.IsEmpty) return new(time, kind, message);
+        var sample = data[..Math.Min(64, data.Length)];
+        string ascii = new(sample.ToArray().Select(value => value is >= 32 and < 127 ? (char)value : '.').ToArray());
+        return new(time, kind, message, Convert.ToHexString(sample), ascii, data.Length);
+    }
+}
 public record TransferMetrics(TransferState State, long FileBytesRead, int ApplicationQueuedBytes, long BytesHandedToTransport,
-    double EstimatedBufferedBytes, long? CncAcknowledgedBytes, double BytesPerSecond, long LinesSent, TimeSpan Elapsed, TimeSpan EstimatedRemaining, string Message);
+    double EstimatedBufferedBytes, long? CncAcknowledgedBytes, double BytesPerSecond, long LinesSent, TimeSpan Elapsed, TimeSpan EstimatedRemaining, string Message,
+    long? LastAcceptedLine = null);
 public record TransferResult(TransferState State, long BytesSent, long? CncAcknowledgedBytes, string Message);
 public record TransferHistory(Guid Id, Guid MachineId, string Machine, string File, DateTimeOffset Started, DateTimeOffset Finished,
     string Mode, string State, long Bytes, string Detail, string Sha256);

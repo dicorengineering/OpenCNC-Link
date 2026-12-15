@@ -4,15 +4,46 @@ using System.Text.RegularExpressions;
 
 namespace OpenCnc.Core;
 
-public record ProgramInspection(long Length, string Sha256, string? ProgramNumber, string Preview, IReadOnlyList<string> Warnings);
+public record ProgramInspection(long Length, string Sha256, string? ProgramNumber, string Preview, IReadOnlyList<string> Warnings)
+{
+    internal byte HighestByte { get; init; }
+    internal bool ContainsFlowBytes { get; init; }
+    internal bool ContainsControlBytes { get; init; }
+    internal string? GZeroSourcePreview { get; init; }
+    public string? ProgramName { get; init; }
+
+    public string? GetSerialTransferIssue(MachineProfile profile)
+    {
+        if (!profile.UsesSerialFraming) return null;
+        bool exceedsDataBits = HighestByte >= (1 << profile.Serial.DataBits);
+        bool conflictsWithFlow = ContainsFlowBytes && profile.Serial.FlowControl == SerialFlow.XonXoff;
+        return (exceedsDataBits, conflictsWithFlow) switch
+        {
+            (true, true) => $"The file contains bytes outside {profile.Serial.DataBits}-bit serial framing and includes XON/XOFF control bytes.",
+            (true, false) => $"The file contains bytes outside {profile.Serial.DataBits}-bit serial framing.",
+            (false, true) => "The file contains XON/XOFF control bytes that conflict with this machine's flow control.",
+            _ => null
+        };
+    }
+}
+
 public static class ProgramFiles
 {
     public static async Task<ProgramInspection> InspectAsync(string path, MachineProfile profile, CancellationToken token = default)
     {
+        var inspection = await InspectSourceAsync(path, profile, token);
+        if (inspection.GetSerialTransferIssue(profile) is { } issue) throw new InvalidDataException(issue);
+        return inspection;
+    }
+
+    internal static async Task<ProgramInspection> InspectSourceAsync(string path, MachineProfile profile, CancellationToken token)
+    {
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[8192]; var preview = new MemoryStream();
-        long length = 0; bool invalid = false, flowBytes = false;
+        long length = 0;
+        byte highestByte = 0;
+        bool flowBytes = false, controlBytes = false;
         int count;
         while ((count = await input.ReadAsync(buffer, token)) > 0)
         {
@@ -20,21 +51,48 @@ public static class ProgramFiles
             if (preview.Length < 32768) preview.Write(buffer, 0, Math.Min(count, 32768 - (int)preview.Length));
             for (int i = 0; i < count; i++)
             {
-                invalid |= buffer[i] >= (1 << profile.Serial.DataBits);
-                flowBytes |= buffer[i] is 0x11 or 0x13;
+                byte value = buffer[i];
+                highestByte = Math.Max(highestByte, value);
+                flowBytes |= value is 0x11 or 0x13;
+                controlBytes |= value == 127 || value < 32 && value is not (9 or 10 or 13);
             }
         }
         if (length == 0) throw new InvalidDataException("The selected program is empty.");
-        bool rawSerial = profile.Connection is ConnectionKind.WaveshareTcp or ConnectionKind.Serial;
-        if (rawSerial && invalid) throw new InvalidDataException("Program contains bytes that cannot be preserved with the selected serial data bits. Select the correct framing or explicitly transform the encoding.");
-        if (rawSerial && profile.Serial.FlowControl == SerialFlow.XonXoff && flowBytes) throw new InvalidDataException("Program contains XON/XOFF control bytes; choose a compatible protocol before sending.");
-        string text = Encoding.ASCII.GetString(preview.ToArray());
-        var number = Regex.Match(text, @"(?m)^\s*O\d{1,8}\b");
+        var sample = preview.ToArray();
+        string text = Encoding.ASCII.GetString(sample);
+        string? number = null;
+        string? name = null;
+        if (profile.Connection == ConnectionKind.FanucFocas)
+        {
+            ReadOnlySpan<byte> utf8Marker = [0xEF, 0xBB, 0xBF];
+            string previewText = sample.AsSpan().StartsWith(utf8Marker) ? text[utf8Marker.Length..] : text;
+            var headers = FanucProgramHeader.FindAll(previewText);
+            if (headers.Count > 0)
+            {
+                var header = headers[0];
+                if (header.Groups["number"].Success) number = "O" + header.Groups["number"].Value;
+                else name = header.Groups["name"].Value;
+            }
+        }
+        else
+        {
+            var header = Regex.Match(text, @"(?m)^\s*O\d{1,8}\b");
+            if (header.Success) number = header.Value.Trim();
+        }
         List<string> warnings = [];
-        if (!number.Success) warnings.Add("No O-number found in the first 32 KiB; confirm control-specific naming.");
-        if (!text.TrimStart().StartsWith('%')) warnings.Add("No leading % delimiter detected; verify the control's requirements.");
+        if (number == null && name == null && profile.Connection == ConnectionKind.FanucFocas)
+            warnings.Add("No FANUC O-number or <program name> found in the first 32 KiB.");
+        if (profile.Connection != ConnectionKind.FanucFocas && !text.TrimStart().StartsWith('%'))
+            warnings.Add("No leading % delimiter detected; verify the control's requirements.");
         warnings.Add("Syntax inspection cannot establish machining safety or control compatibility.");
-        return new(length, Convert.ToHexString(hash.GetHashAndReset()), number.Success ? number.Value.Trim() : null, text, warnings);
+        return new(length, Convert.ToHexString(hash.GetHashAndReset()), number, text, warnings)
+        {
+            ProgramName = name,
+            HighestByte = highestByte,
+            ContainsFlowBytes = flowBytes,
+            ContainsControlBytes = controlBytes,
+            GZeroSourcePreview = GZeroLatheFiles.ReadSourcePreview(length, sample)
+        };
     }
 
     /// <summary>Only explicitly selected transformations alter output. Always writes a separate snapshot.</summary>
@@ -56,9 +114,10 @@ public static class ProgramFiles
         var chars = new char[8192]; int count;
         if (options.AddPercentDelimiters)
         {
+            long start = input.Position;
             while ((count = await reader.ReadAsync(chars.AsMemory(), token)) > 0)
                 for (int i = 0; i < count; i++) if (!char.IsWhiteSpace(chars[i])) { first ??= chars[i]; last = chars[i]; }
-            input.Position = 0; reader.DiscardBufferedData();
+            input.Position = start; reader.DiscardBufferedData();
         }
         await writer.WriteAsync(options.Prefix.AsMemory(), token);
         if (options.AddPercentDelimiters && first != '%') await writer.WriteAsync(("%" + ending).AsMemory(), token);

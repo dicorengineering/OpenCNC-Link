@@ -14,7 +14,7 @@ public class IntegrationTests
     {
         await using var sim = new CncSimulator(); sim.Start();
         if (size > 128) sim.HoldExecution();
-        await using var session = new ConnectionSession(EngineTests.Profile(sim.Port), new TransportFactory());
+        await using var session = new ConnectionSession(EngineTests.Profile(sim.Port), new TransportFactory()) { MonitorPayload = true };
         List<CommunicationEvent> events = []; session.Event += e => { lock (events) events.Add(e); };
         await session.ConnectAsync();
         byte[] data = Enumerable.Range(0, size).Select(i => (byte)(32 + i % 64)).ToArray();
@@ -28,7 +28,13 @@ public class IntegrationTests
         var result = await sending;
         await Until(() => sim.PhysicalBytes == size);
         Assert.Equal(TransferState.EstimatedSerialDrainComplete, result.State); Assert.Equal(data, sim.Received); Assert.False(sim.Overflowed);
-        if (size > 128) { Assert.True(sim.XoffCount > 0); Assert.True(sim.XonCount > 0); }
+        if (size > 128)
+        {
+            Assert.True(sim.XoffCount > 0);
+            Assert.True(sim.XonCount > 0);
+            Assert.Contains(events, entry => entry.Kind == "Flow" && entry.Hex == "13");
+            Assert.Contains(events, entry => entry.Kind == "Flow" && entry.Hex == "11");
+        }
         Assert.Contains(events, e => e.Kind == "TX"); Assert.Contains(events, e => e.Kind == "RX");
     }
     [Fact] public async Task ExtendedCncPauseDoesNotOverflow()
@@ -62,8 +68,15 @@ public class IntegrationTests
     {
         await using var sim = new CncSimulator(new() { DisconnectAfterBytes = 40 }); sim.Start();
         await using var session = new ConnectionSession(EngineTests.Profile(sim.Port), new TransportFactory()); await session.ConnectAsync();
-        var result = await session.SendAsync(new MemoryStream(new byte[500]), true);
+        TransferMetrics? last = null;
+        session.Progress += metrics => last = metrics;
+        var result = await session.SendAsync(new MemoryStream(Enumerable.Repeat((byte)'\n', 500).ToArray()), true);
         Assert.Equal(TransferState.Interrupted, result.State); Assert.True(session.RequiresAcknowledgment);
+        Assert.NotNull(last);
+        Assert.Equal(TransferState.Interrupted, last.State);
+        Assert.True(last.LinesSent > 0);
+        Assert.Equal(result.BytesSent, last.LinesSent);
+        Assert.Equal(last.LinesSent, last.LastAcceptedLine);
         await Until(() => sim.ConnectionCount >= 2);
         var bytes = sim.AcceptedBytes; await Task.Delay(150); Assert.Equal(bytes, sim.AcceptedBytes);
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SendAsync(new MemoryStream(new byte[1]), true));
@@ -88,6 +101,27 @@ public class IntegrationTests
     {
         await using var session = new ConnectionSession(EngineTests.Profile() with { DncCommissioned = false }, new TransportFactory());
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SendAsync(new MemoryStream(new byte[1]), true));
+    }
+    [Fact] public async Task DripFeedFromAPreparedLineSendsOnlyTheSelectedSuffix()
+    {
+        await using var sim = new CncSimulator(); sim.Start();
+        await using var session = new ConnectionSession(EngineTests.Profile(sim.Port) with { DncLineStartEnabled = true }, new TransportFactory());
+        await session.ConnectAsync();
+        using var snapshot = new MemoryStream("%\r\nO1000\r\nN100 X1\r\nN200 X2\r\nM30\r\n%\r\n"u8.ToArray());
+        await ProgramLineStart.FindAsync(snapshot, 4, "us-ascii");
+        var expected = "N200 X2\r\nM30\r\n%\r\n"u8.ToArray();
+        var result = await session.SendAsync(snapshot, true);
+        await Until(() => sim.PhysicalBytes == expected.Length);
+        Assert.Equal(TransferState.EstimatedSerialDrainComplete, result.State);
+        Assert.Equal(expected.Length, result.BytesSent);
+        Assert.Equal(expected, sim.Received);
+    }
+    [Fact] public async Task SelectedLineRequiresExplicitCommissioning()
+    {
+        await using var session = new ConnectionSession(EngineTests.Profile(), new TransportFactory());
+        using var snapshot = new MemoryStream("one\r\ntwo"u8.ToArray());
+        await ProgramLineStart.FindAsync(snapshot, 2, "us-ascii");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SendAsync(snapshot, true));
     }
     [Fact] public async Task DisconnectWhileWaitingForInitialXonInterruptsImmediately()
     {

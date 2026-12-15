@@ -1,17 +1,80 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shell;
 
 namespace OpenCnc.Desktop;
 
 internal static class NativeWindowFrame
 {
-    public static bool SupportsThemeColors => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+    private static bool SupportsThemeColors => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
-    public static void RespectMonitorWorkArea(Window window)
+    public static void ConfigureDialog(Window window)
     {
-        if (PresentationSource.FromVisual(window) is HwndSource source) source.AddHook(WorkAreaHook);
+        Configure(window);
+        window.Loaded += FadeInDialog;
+    }
+
+    private static void FadeInDialog(object sender, RoutedEventArgs args)
+    {
+        var window = (Window)sender;
+        window.Loaded -= FadeInDialog;
+        if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast || window.Content is not UIElement content) return;
+
+        // Animate the client area before its first paint without delaying modal focus or changing the native frame.
+        content.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation
+        {
+            From = 0,
+            Duration = TimeSpan.FromMilliseconds(160),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    public static void Configure(Window window)
+    {
+        window.Icon ??= Application.Current.MainWindow?.Icon;
+        if (SupportsThemeColors)
+        {
+            window.SourceInitialized += (_, _) => Apply(window, Theme.Current == "dark");
+            return;
+        }
+        if (SystemParameters.HighContrast || window.Content is not UIElement content) return;
+
+        const double captionHeight = 34;
+        bool canMaximize = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
+        var resizeBorder = canMaximize ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+        window.WindowStyle = WindowStyle.None;
+        WindowChrome.SetWindowChrome(window, new WindowChrome
+        {
+            CaptionHeight = Math.Max(0, captionHeight - resizeBorder.Top),
+            ResizeBorderThickness = resizeBorder,
+            GlassFrameThickness = new Thickness(0),
+            UseAeroCaptionButtons = false
+        });
+
+        window.Content = null;
+        var caption = new ThemedWindowCaption(window, canMaximize) { Height = captionHeight };
+        var layout = new DockPanel();
+        DockPanel.SetDock(caption, Dock.Top);
+        layout.Children.Add(caption);
+        layout.Children.Add(content);
+        var frame = new Border { Child = layout, BorderThickness = new Thickness(1) };
+        frame.SetResourceReference(Border.BorderBrushProperty, "Line");
+        window.Content = frame;
+
+        if (canMaximize)
+        {
+            window.StateChanged += (_, _) =>
+                frame.BorderThickness = new Thickness(window.WindowState == WindowState.Maximized ? 0 : 1);
+            window.SourceInitialized += (_, _) =>
+            {
+                if (PresentationSource.FromVisual(window) is HwndSource source) source.AddHook(WorkAreaHook);
+            };
+        }
     }
 
     private static nint WorkAreaHook(nint window, int message, nint wParam, nint lParam, ref bool handled)
@@ -35,7 +98,7 @@ internal static class NativeWindowFrame
         if (hwnd == IntPtr.Zero) return;
 
         const int immersiveDarkMode = 20, borderColor = 34, captionColor = 35, captionTextColor = 36;
-        Set(hwnd, immersiveDarkMode, dark ? 1u : 0u);
+        Set(hwnd, immersiveDarkMode, dark && !SystemParameters.HighContrast ? 1u : 0u);
         Set(hwnd, borderColor, ThemeColor("Line"));
         Set(hwnd, captionColor, ThemeColor("Surface"));
         Set(hwnd, captionTextColor, ThemeColor("Text"));

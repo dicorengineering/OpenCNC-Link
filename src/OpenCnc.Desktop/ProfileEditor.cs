@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using Microsoft.Win32;
 using OpenCnc.Core;
 
 namespace OpenCnc.Desktop;
@@ -33,23 +34,70 @@ public sealed class ProfileEditor : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var save = new Button { Content = "Save profile", Style = (Style)FindResource("PrimaryButton"), IsDefault = true }; var cancel = new Button { Content = "Cancel", IsCancel = true };
         buttons.Children.Add(cancel); buttons.Children.Add(save); DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons); root.Children.Add(tabs);
-        var general = Page("Machine", "Enter the CNC host and port or its serial COM port. Shared broker profiles use the broker address and request access when sending.");
+        var general = Page("Machine", "Choose the connection type and enter its address, serial port, or HD I/O folder.");
         Field(general, "Machine name", Profile, "Name"); Field(general, "Manufacturer", Profile, "Manufacturer"); Field(general, "Model / control", Profile, "Model"); Field(general, "Department / location", Profile, "Group");
-        Field(general, "Connection", Profile, "Connection"); Field(general, "TCP access", Profile, "TcpAccess");
-        Field(general, "Data host / IP address", Profile, "Host"); Field(general, "TCP / FTP port", Profile, "Port");
-        Field(general, "Physical COM port", Profile, "ComPort"); Field(general, "Waveshare web host (optional)", Profile, "DeviceWebHost");
-        Field(general, "Program folder (local / SMB)", Profile, "LibraryPath"); Field(general, "Program extensions, comma separated", Profile, "ProgramExtensions");
+        var connection = (ComboBox)Field(general, "Connection", Profile, "Connection").Input;
+        var tcpAccess = Field(general, "TCP access", Profile, "TcpAccess");
+        var host = Field(general, "Data host / IP address", Profile, "Host");
+        var port = Field(general, "TCP / FTP port", Profile, "Port");
+        var webHost = Field(general, "Waveshare web host (optional)", Profile, "DeviceWebHost");
+        Field(general, "Default PC program folder (local / SMB)", Profile, "LibraryPath"); Field(general, "Program extensions, comma separated", Profile, "ProgramExtensions");
         Field(general, "Ownership / broker notes", Profile, "OwnershipNote");
         Field(general, "Connect on startup (direct connections)", Profile, "ConnectOnStartup");
-        var native = Page("Native CNC", "FOCAS uses the installed FANUC library and program numbers in CNC memory. LSV2 uses the configured Python runtime and .H / .I programs on the iTNC.");
+        var localPort = Field(general, "Physical COM port", Profile, "ComPort");
+        var matrixFolder = Field(general, "Mazak HD I/O folder", Profile, "MatrixIoFolder");
+        PlaceFieldOver(localPort, tcpAccess);
+        PlaceFieldOver(matrixFolder, host);
+        matrixFolder.Input.ToolTip = @"Use the folder configured in Mazak DATA I/O, for example \\server\mazak.";
+        var browseFolder = new Button { Content = "Choose folder…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 16) };
+        Grid.SetColumn(browseFolder, Grid.GetColumn(port.Input));
+        Grid.SetRow(browseFolder, Grid.GetRow(port.Input));
+        general.Children.Add(browseFolder);
+        browseFolder.Click += (_, _) =>
+        {
+            var dialog = new OpenFolderDialog { Title = "Choose the Mazak HD I/O folder" };
+            if (dialog.ShowDialog(this) == true && matrixFolder.Input is TextBox input)
+                input.SetCurrentValue(TextBox.TextProperty, dialog.FolderName);
+        };
+
+        void UpdateConnectionFields()
+        {
+            bool serialConnection = connection.SelectedValue is ConnectionKind.Serial;
+            bool matrix = connection.SelectedValue is ConnectionKind.MazakMatrixFolder;
+            bool waveshare = connection.SelectedValue is ConnectionKind.WaveshareTcp;
+            ShowField(localPort, serialConnection);
+            ShowField(tcpAccess, waveshare);
+            ShowField(webHost, waveshare);
+            ShowField(host, !serialConnection && !matrix);
+            ShowField(port, !serialConnection && !matrix);
+            ShowField(matrixFolder, matrix);
+            browseFolder.Visibility = matrix ? Visibility.Visible : Visibility.Collapsed;
+        }
+        connection.SelectionChanged += (_, _) => UpdateConnectionFields();
+        UpdateConnectionFields();
+        var native = Page("Native CNC", "FOCAS uses the FANUC library and program numbers in CNC memory. LSV2 transfers .H / .I programs on the iTNC.");
         Field(native, "iTNC program directory", Profile, "NativeProgramDirectory");
         var serial = Page("Serial & pacing", "4800 / 7E1 is 480 bytes/s theoretical. Defaults are tuning starting points, not measured converter capacity. Raw TCP cannot observe handshake pins.");
         Field(serial, "Baud rate", Profile.Serial, "BaudRate"); Field(serial, "Data bits", Profile.Serial, "DataBits"); Field(serial, "Parity", Profile.Serial, "Parity"); Field(serial, "Stop bits", Profile.Serial, "StopBits"); Field(serial, "Flow control", Profile.Serial, "FlowControl"); Field(serial, "DTR asserted (physical COM only)", Profile.Serial, "DtrEnable");
         Field(serial, "Maximum chunk (bytes)", Profile.Pacing, "MaxChunkBytes"); Field(serial, "Maximum burst (bytes)", Profile.Pacing, "MaxBurstBytes"); Field(serial, "Estimated outstanding allowance (bytes)", Profile.Pacing, "MaxOutstandingBytes"); Field(serial, "Rate fraction (0–1)", Profile.Pacing, "RateFraction"); Field(serial, "Character delay (ms)", Profile.Pacing, "CharacterDelayMs"); Field(serial, "Line delay (ms)", Profile.Pacing, "LineDelayMs");
         var timing = Page("Timing", "Idle connections recover automatically. Transfers never replay on reconnection. Receive-silence timeout defaults to disabled because raw CNC silence can be normal.");
         Field(timing, "Wait for initial XON", Profile.Pacing, "WaitForInitialXon"); Field(timing, "Initial delay (ms)", Profile.Pacing, "InitialDelayMs"); Field(timing, "Initial XON timeout (s)", Profile.Pacing, "InitialXonTimeoutSeconds"); Field(timing, "Pause timeout (s)", Profile.Pacing, "PauseTimeoutSeconds"); Field(timing, "Write timeout (s)", Profile.Pacing, "WriteTimeoutSeconds"); Field(timing, "Receive silence timeout (s; 0 disables)", Profile.Pacing, "ReceiveSilenceTimeoutSeconds"); Field(timing, "Estimated drain guard (ms)", Profile.Pacing, "DrainGuardMs"); Field(timing, "Connect timeout (s)", Profile, "ConnectTimeoutSeconds"); Field(timing, "TCP keepalive time (s)", Profile, "KeepAliveSeconds"); Field(timing, "TCP keepalive interval (s)", Profile, "KeepAliveIntervalSeconds"); Field(timing, "Automatic idle reconnect", Profile, "AutoReconnect"); Field(timing, "Minimum reconnect delay (ms)", Profile, "ReconnectMinMs"); Field(timing, "Maximum reconnect delay (ms)", Profile, "ReconnectMaxMs");
-        var program = Page("Program", "Original preserves file bytes. Changing line endings, delimiters or prefix/suffix explicitly enables a transformed temporary copy. The source file is never edited.");
-        Field(program, "Line endings", Profile.Program, "LineEnding"); Field(program, "Ensure % start/end delimiters", Profile.Program, "AddPercentDelimiters"); Field(program, "Text encoding for editing and transforms", Profile.Program, "EncodingName"); Field(program, "Prefix (literal text)", Profile.Program, "Prefix"); Field(program, "Suffix (literal text)", Profile.Program, "Suffix");
+        var program = Page("Program", "Line endings, delimiters and prefix/suffix apply to the transfer copy. The source file remains unchanged. FANUC FOCAS handles its own upload framing.");
+        var transformFields = new[]
+        {
+            Field(program, "Line endings", Profile.Program, "LineEnding"),
+            Field(program, "Ensure % start/end delimiters", Profile.Program, "AddPercentDelimiters"),
+            Field(program, "Prefix (literal text)", Profile.Program, "Prefix"),
+            Field(program, "Suffix (literal text)", Profile.Program, "Suffix")
+        };
+        Field(program, "Text encoding for editing and transforms", Profile.Program, "EncodingName");
+        void UpdateProgramFields()
+        {
+            bool showTransforms = connection.SelectedValue is not ConnectionKind.FanucFocas;
+            foreach (var field in transformFields) ShowField(field, showTransforms);
+        }
+        connection.SelectionChanged += (_, _) => UpdateProgramFields();
+        UpdateProgramFields();
         var ftp = Page("FTP", "FTP is available only where this exact control exposes a compatible server. Explicit FTPS validates certificates. Plain FTP is unencrypted. Passwords use current-user Windows DPAPI and are never exported.");
         Field(ftp, "Username", Profile.Ftp, "Username");
         password.Password = storedPassword;
@@ -57,22 +105,31 @@ public sealed class ProfileEditor : Window
         Field(ftp, "Remote program directory", Profile.Ftp, "RemoteDirectory"); Field(ftp, "Passive transfer mode", Profile.Ftp, "Passive"); Field(ftp, "Explicit FTPS (server support required)", Profile.Ftp, "ExplicitTls"); Field(ftp, "Timeout (s)", Profile.Ftp, "TimeoutSeconds"); Field(ftp, "Connection retries (never upload replay)", Profile.Ftp, "ConnectRetries"); Field(ftp, "Remote filename encoding", Profile.Ftp, "EncodingName"); Field(ftp, "Allowed filename regular expression", Profile.Ftp, "FilenamePattern");
         var dnc = Page("DNC validation", "DNC remains experimental. Read docs/dnc-safety.md and complete controlled no-cut commissioning. A disconnect/cancel does not stop machine motion. Any profile change requires revalidation.");
         Field(dnc, "Commissioning record (control, firmware, date, results)", Profile, "CommissioningNotes"); Field(dnc, "Enable DNC for this commissioned profile", Profile, "DncCommissioned");
+        var lineStart = Field(dnc, "Allow drip-feed from a validated start line", Profile, "DncLineStartEnabled");
+        lineStart.Input.ToolTip = "Enable after testing a selected-line restart with this exact control and connection.";
         save.Click += (_, _) =>
         {
             try
             {
                 foreach (var field in fields)
                 {
+                    if (field.Visibility == Visibility.Collapsed) continue;
                     if (field is TextBox text) text.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
                     if (Validation.GetHasError(field)) throw new ArgumentException("Correct the invalid field: " + field.Tag);
                 }
                 Profile.Validate();
                 if (Profile.DncCommissioned && string.IsNullOrWhiteSpace(Profile.CommissioningNotes)) throw new ArgumentException("Record the commissioning evidence before enabling DNC.");
-                if (Profile.DncCommissioned && Profile != original && MessageBox.Show("Confirm the recorded commissioning applies to these exact settings. Automated simulation is not hardware validation. Enable DNC for this profile?", "Commissioning acknowledgment", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                if (Profile.DncLineStartEnabled && (!Profile.DncCommissioned || !Profile.UsesSerialFraming))
+                    throw new ArgumentException("Enable DNC on a commissioned serial or Waveshare profile before enabling selected-line starts.");
+                if (Profile.DncCommissioned && Profile != original && !ThemedMessageDialog.Confirm(this, "Commissioning acknowledgment",
+                        Profile.DncLineStartEnabled
+                            ? "Confirm that commissioning covers this exact setup and starting from a selected line at the control. Enable both DNC and selected-line starts for this profile?"
+                            : "Confirm the recorded commissioning applies to these exact settings. Enable DNC for this profile?", warning: true)) return;
                 DialogResult = true;
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Invalid profile", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageDialog.ShowNotice(this, "Invalid profile", ex.Message, warning: true); }
         };
+        NativeWindowFrame.ConfigureDialog(this);
     }
     private Grid Page(string title, string description)
     {
@@ -93,7 +150,20 @@ public sealed class ProfileEditor : Window
         });
         return panel;
     }
-    private void Field(Grid panel, string label, object source, string property)
+    private static void ShowField((TextBlock Caption, Control Input) field, bool visible)
+    {
+        field.Caption.Visibility = field.Input.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static void PlaceFieldOver((TextBlock Caption, Control Input) field, (TextBlock Caption, Control Input) slot)
+    {
+        Grid.SetColumn(field.Caption, Grid.GetColumn(slot.Caption));
+        Grid.SetRow(field.Caption, Grid.GetRow(slot.Caption));
+        Grid.SetColumn(field.Input, Grid.GetColumn(slot.Input));
+        Grid.SetRow(field.Input, Grid.GetRow(slot.Input));
+    }
+
+    private (TextBlock Caption, Control Input) Field(Grid panel, string label, object source, string property)
     {
         var type = source.GetType().GetProperty(property)!.PropertyType;
         var binding = new Binding(property) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged, ValidatesOnExceptions = true };
@@ -107,6 +177,7 @@ public sealed class ProfileEditor : Window
                 SelectedValuePath = nameof(Choice.Value)
             };
             combo.SetBinding(ComboBox.SelectedValueProperty, binding);
+            combo.SetBinding(ToolTipProperty, new Binding("SelectedItem.Label") { Source = combo });
             control = combo;
         }
         else if (type == typeof(bool))
@@ -122,10 +193,10 @@ public sealed class ProfileEditor : Window
             control = text;
         }
         fields.Add(control);
-        AddField(panel, label, control);
+        return (AddField(panel, label, control), control);
     }
 
-    private static void AddField(Grid panel, string label, Control control)
+    private static TextBlock AddField(Grid panel, string label, Control control)
     {
         // Each pair shares a label row and an input row, including when labels wrap.
         int column = panel.Children.Count % 4 == 0 ? 0 : 2;
@@ -147,6 +218,7 @@ public sealed class ProfileEditor : Window
         Grid.SetColumn(control, column);
         Grid.SetRow(control, row + 1);
         panel.Children.Add(control);
+        return caption;
     }
 
     private sealed record Choice(Enum Value, string Label);
@@ -157,6 +229,7 @@ public sealed class ProfileEditor : Window
         ConnectionKind.Ftp => "FTP / FTPS",
         ConnectionKind.FanucFocas => "FANUC FOCAS2 (experimental)",
         ConnectionKind.HeidenhainLsv2 => "HEIDENHAIN LSV2 (experimental)",
+        ConnectionKind.MazakMatrixFolder => "Mazatrol Matrix Nexus · HD I/O folder",
         TcpAccess.Direct => "Direct to converter",
         TcpAccess.SharedBroker => "Shared broker (exclusive access)",
         SerialFlow.XonXoff => "XON / XOFF",
@@ -170,12 +243,39 @@ public sealed class ProfileEditor : Window
 }
 public static class TextPrompt
 {
-    public static string? Ask(string title, string label, string initial, string action = "Rename")
+    public static string? Ask(string title, string label, string initial, string action = "Rename", string? requiredText = null, Window? owner = null)
     {
-        var window = new Window { Title = title, Width = 470, Height = 210, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Application.Current.MainWindow, ResizeMode = ResizeMode.NoResize };
-        window.SetResourceReference(Window.BackgroundProperty, "Background"); window.SetResourceReference(Window.ForegroundProperty, "Text");
-        var stack = new StackPanel { Margin = new Thickness(22) }; stack.Children.Add(new TextBlock { Text = label }); var input = new TextBox { Text = initial, Margin = new Thickness(0, 10, 0, 16) }; stack.Children.Add(input);
-        var button = new Button { Content = action, IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right }; button.Click += (_, _) => window.DialogResult = true; stack.Children.Add(button); window.Content = stack;
+        var window = new Window
+        {
+            Title = title,
+            Width = Math.Min(470, SystemParameters.WorkArea.Width - 24),
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = owner ?? Application.Current.MainWindow,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false
+        };
+        window.SetResourceReference(Window.BackgroundProperty, "Background");
+        window.SetResourceReference(Window.ForegroundProperty, "Text");
+        var stack = new StackPanel { Margin = new Thickness(22) };
+        stack.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
+        var input = new TextBox { Text = initial, Margin = new Thickness(0, 10, 0, 16) };
+        System.Windows.Automation.AutomationProperties.SetName(input, label);
+        stack.Children.Add(input);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true });
+        var button = new Button { Content = action, IsDefault = true, Margin = new Thickness(0) };
+        bool CanConfirm() => requiredText == null || string.Equals(input.Text, requiredText, StringComparison.Ordinal);
+        button.IsEnabled = CanConfirm();
+        input.TextChanged += (_, _) => button.IsEnabled = CanConfirm();
+        button.Click += (_, _) => { if (CanConfirm()) window.DialogResult = true; };
+        buttons.Children.Add(button);
+        stack.Children.Add(buttons);
+        var surface = new Border { Child = stack };
+        surface.SetResourceReference(Border.BackgroundProperty, "Background");
+        window.Content = surface;
+        window.ContentRendered += (_, _) => { input.Focus(); input.SelectAll(); };
+        NativeWindowFrame.ConfigureDialog(window);
         return window.ShowDialog() == true ? input.Text : null;
     }
 }

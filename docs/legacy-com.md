@@ -1,6 +1,6 @@
 # Legacy software over a virtual COM port
 
-Use **COM passthrough** when older transfer software requires a local Windows COM port. This tab appears when a Waveshare profile is selected in either view. OpenCNC Link opens one end of an existing virtual null-modem pair and forwards the data in both directions through the selected Waveshare TCP profile. The other end is the port you select in the older software.
+Use **COM passthrough** in **Advanced** mode when older transfer software requires a local Windows COM port. Select a Waveshare profile to see the tab. OpenCNC Link opens one end of an existing virtual null-modem pair and forwards the data in both directions through the selected Waveshare TCP profile. The other end is the port you select in the older software.
 
 ## Set up the pair
 

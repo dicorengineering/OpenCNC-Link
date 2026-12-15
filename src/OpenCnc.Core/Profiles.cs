@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace OpenCnc.Core;
 
-public enum ConnectionKind { WaveshareTcp, Serial, Ftp, FanucFocas, HeidenhainLsv2 }
+public enum ConnectionKind { WaveshareTcp, Serial, Ftp, FanucFocas, HeidenhainLsv2, MazakMatrixFolder }
 public enum TcpAccess { Direct, SharedBroker }
 public enum SerialParity { None, Odd, Even, Mark, Space }
 public enum SerialFlow { None, XonXoff, RtsCts, DtrDsr }
@@ -96,6 +96,7 @@ public sealed record MachineProfile
     public ProgramOptions Program { get; init; } = new();
     public FtpSettings Ftp { get; init; } = new();
     public bool DncCommissioned { get; init; }
+    public bool DncLineStartEnabled { get; init; }
     public string CommissioningNotes { get; init; } = "";
     public string LibraryPath { get; init; } = "";
     public string ProgramExtensions { get; init; } = ".nc,.tap,.txt,.cnc,.eia";
@@ -107,9 +108,18 @@ public sealed record MachineProfile
     public bool AutoReconnect { get; init; } = true;
     public bool ConnectOnStartup { get; init; } = true;
     public string NativeProgramDirectory { get; init; } = @"TNC:\";
+    public string DefaultCncFolder { get; init; } = "";
+    public string MatrixIoFolder { get; init; } = "";
     public string OwnershipNote { get; init; } = "Local process only; use broker for shared workstation access.";
-    public string Endpoint => Connection == ConnectionKind.Serial ? ComPort : $"{Host}:{Port}";
+    public string Endpoint => Connection switch
+    {
+        ConnectionKind.Serial => ComPort,
+        ConnectionKind.MazakMatrixFolder => MatrixIoFolder,
+        _ => $"{Host}:{Port}"
+    };
     [JsonIgnore] public bool UsesNativeProgramFiles => Connection is ConnectionKind.FanucFocas or ConnectionKind.HeidenhainLsv2;
+    [JsonIgnore] public bool UsesProgramDirectory => UsesNativeProgramFiles || Connection == ConnectionKind.MazakMatrixFolder;
+    [JsonIgnore] public bool UsesSerialFraming => Connection is ConnectionKind.Serial or ConnectionKind.WaveshareTcp;
     [JsonIgnore] public bool UsesSharedBroker => Connection == ConnectionKind.WaveshareTcp && TcpAccess == TcpAccess.SharedBroker;
     [JsonIgnore] public string ConnectionLabel => Connection switch
     {
@@ -117,6 +127,7 @@ public sealed record MachineProfile
         ConnectionKind.Ftp => Ftp.ExplicitTls ? "Explicit FTPS" : "FTP",
         ConnectionKind.FanucFocas => "FANUC FOCAS2 · program memory",
         ConnectionKind.HeidenhainLsv2 => "HEIDENHAIN LSV2 · program files",
+        ConnectionKind.MazakMatrixFolder => "Mazatrol Matrix Nexus · HD I/O folder",
         _ => TcpAccess == TcpAccess.SharedBroker ? "Waveshare TCP · shared broker" : "Waveshare TCP · direct"
     };
     public string Framing => $"{Serial.BaudRate} · {Serial.DataBits}{Serial.Parity.ToString()[0]}{Serial.StopBits}";
@@ -132,7 +143,10 @@ public sealed record MachineProfile
     {
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || !Enum.IsDefined(Connection)) throw new ArgumentException("Machine ID, name, and connection type are required.");
         if (Connection == ConnectionKind.Serial && !System.Text.RegularExpressions.Regex.IsMatch(ComPort, @"^COM\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) throw new ArgumentException("Use a Windows COM port name, for example COM3.");
-        if (Connection != ConnectionKind.Serial && (string.IsNullOrWhiteSpace(Host) || Host.Contains('/') || Host.Contains('@') || Host.Any(char.IsWhiteSpace) || Port is < 1 or > 65535)) throw new ArgumentException("Enter a hostname/IP without a scheme and a port from 1–65535.");
+        if (Connection == ConnectionKind.MazakMatrixFolder &&
+            (string.IsNullOrWhiteSpace(MatrixIoFolder) || !Path.IsPathFullyQualified(MatrixIoFolder.Trim())))
+            throw new ArgumentException("Enter the full path to the Mazak HD I/O folder on a drive or network share.");
+        if (Connection is not (ConnectionKind.Serial or ConnectionKind.MazakMatrixFolder) && (string.IsNullOrWhiteSpace(Host) || Host.Contains('/') || Host.Contains('@') || Host.Any(char.IsWhiteSpace) || Port is < 1 or > 65535)) throw new ArgumentException("Enter a hostname/IP without a scheme and a port from 1–65535.");
         if (!Enum.IsDefined(TcpAccess)) throw new ArgumentException("Unknown TCP access mode.");
         if (!string.IsNullOrEmpty(DeviceWebHost) && Uri.CheckHostName(DeviceWebHost) == UriHostNameType.Unknown)
             throw new ArgumentException("Enter the Waveshare web hostname or IP without a URL scheme, port or path.");

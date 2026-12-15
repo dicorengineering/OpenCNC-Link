@@ -2,7 +2,7 @@
 
 An open-source Windows desktop application for native TCP-to-RS232, physical serial, program transfer, experimental DNC, and FTP/FTPS. No virtual COM driver, Vircom, or SerialLoom is needed for the direct TCP workflow.
 
-**Version 0.1.9 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
+**Version 0.1.37 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
 
 > **AI-GENERATED SOFTWARE — NOT INDEPENDENTLY AUDITED**
 >
@@ -22,12 +22,13 @@ An open-source Windows desktop application for native TCP-to-RS232, physical ser
 * Self-contained Windows x64 portable package and per-user NSIS installer. Normal use does not require administrator privileges.
 * Optional Windows sign-in launch and a [legacy COM bridge](docs/legacy-com.md) for software that requires a local serial port. The bridge uses an existing Windows virtual COM pair. Native TCP stays available without a driver.
 * Basic and Advanced views, saved per workstation. Machines connect in the background when the app opens by default, with global and per-machine options to skip startup connections.
-* Experimental native Ethernet program copies using [FANUC FOCAS2 and HEIDENHAIN LSV2](docs/native-cnc.md), with separately installed runtimes.
+* Mazatrol Matrix Nexus [HD I/O folder transfers](docs/mazak-matrix.md) through a configured Windows folder or network share.
+* Experimental native Ethernet program copies using [FANUC FOCAS2 and HEIDENHAIN LSV2](docs/native-cnc.md). Setup includes the HEIDENHAIN runtime and can automatically install the signed FANUC runtime.
 
 ## Start without a CNC
 
 1. Extract the portable ZIP or install the per-user setup package.
-2. Run `Simulator/OpenCnc.Simulator.exe`. It listens only on `127.0.0.1:4196` by default.
+2. Run `OpenCnc.Simulator.exe` beside `OpenCnc.Desktop.exe`. It listens only on `127.0.0.1:4196` by default.
 3. Open `OpenCnc.Desktop.exe`, choose **Add simulator profile**, then **Connect**.
 4. Browse to `examples/O1001.nc` and choose **Send program**. This file is a communication sample, not a machining program; review all files before use on a control.
 5. Observe **local transmission complete**, then **estimated serial drain complete**. Neither is CNC-confirmed receipt.

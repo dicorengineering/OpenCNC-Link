@@ -1,0 +1,32 @@
+{
+  "format": "OpenCNCLink.EditorColors",
+  "version": 1,
+  "name": "George’s Notepad++",
+  "styles": {
+    "NotepadBackground": { "background": "#171717" },
+    "PreviewBackground": { "background": "#171717" },
+    "Gutter": { "foreground": "#909090", "background": "#E4E4E4" },
+    "Text": { "foreground": "#EEEEEE", "background": "#000000" },
+    "G": { "foreground": "#FF0000", "bold": true },
+    "M": { "foreground": "#FFFFFF", "bold": true },
+    "Stop": { "foreground": "#FFFFFF", "bold": true },
+    "Program": { "foreground": "#DBD842" },
+    "Sequence": { "foreground": "#D4D727" },
+    "Feed": { "foreground": "#A34EEA", "bold": true },
+    "Axis": { "foreground": "#EEEEEE" },
+    "Parameter": { "foreground": "#EEEEEE" },
+    "Tool": { "foreground": "#29808C" },
+    "Comment": { "foreground": "#A3A3A3", "italic": true },
+    "Delimiter": { "foreground": "#DBD842" },
+    "Skip": { "foreground": "#BC4DAC" },
+    "Heidenhain": { "foreground": "#DBD842" }
+  },
+  "rules": [
+    { "kind": "linePrefix", "match": "[", "part": "whole", "style": { "foreground": "#D84EBC", "bold": true } },
+    { "kind": "address", "match": "O", "part": "letter", "style": { "foreground": "#8638D8", "bold": true } },
+    { "kind": "word", "match": "G0", "part": "whole", "style": { "foreground": "#00BF00", "bold": true } },
+    { "kind": "word", "match": "G1,G97", "part": "whole", "style": { "foreground": "#EEEEEE" } },
+    { "kind": "word", "match": "M3", "part": "whole", "style": { "foreground": "#1919FF", "bold": true } },
+    { "kind": "address", "match": "R", "part": "whole", "style": { "foreground": "#29808C" } }
+  ]
+}

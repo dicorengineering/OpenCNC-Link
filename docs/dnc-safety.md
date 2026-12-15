@@ -24,3 +24,7 @@ Any unexplained byte difference, overflow, lost flow-control event, misleading c
 ## Residual limitations
 
 The monotonic scheduler limits application bursts and does not accumulate catch-up credit. Windows timing is not deterministic. TCP retransmission and converter packetization can batch data after stalls. The estimated backlog is not a measurement of device queues. Raw TCP and COM lack a genuine CNC receipt acknowledgment in this release. A network disconnect may leave buffered data transmitting or a machine executing previously received blocks.
+
+## Selected-line starts
+
+Commission **Start from line** separately for the exact control and connection. Verify with an approved no-cut test that the control accepts a stream beginning at the chosen block, including any model-specific framing requirements. Record the validated entry points and control setup in the commissioning record before enabling the option. The operator chooses the line from the prepared transfer copy and reviews the first line before sending. The new stream omits earlier bytes, so restoring the tool, position, offsets, and other required control state follows the machine builder's restart procedure. The PC's progress counter measures local transmission and should never be used to infer the last executed block. [FANUC Program Restart overview](https://www.fanucamerica.com/docs/default-source/cnc-files/cnc-catalog-plus-series.pdf)

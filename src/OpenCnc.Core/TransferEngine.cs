@@ -21,10 +21,12 @@ public sealed class TransferEngine(IMonotonicClock? clock = null)
         int queued = 0;
         double outstanding = 0, drainDeadline = flow.ActiveSeconds;
         byte previous = 0;
-        var length = source.CanSeek ? source.Length : 0;
+        var length = source.CanSeek ? source.Length - source.Position : 0;
         void Report(TransferState state, string message) => progress?.Invoke(new(state, read, queued, sent, outstanding, null,
             sent / Math.Max(.001, clock.Seconds - started), lines, TimeSpan.FromSeconds(clock.Seconds - started),
-            TimeSpan.FromSeconds(Math.Max(0, length - sent) / (profile.Serial.CharactersPerSecond * cfg.RateFraction)), message));
+            TimeSpan.FromSeconds(Math.Max(0, length - sent) / (profile.Serial.CharactersPerSecond * cfg.RateFraction)), message,
+            // A CR or LF belongs to the line it ends. A split CRLF still counts as one ending.
+            sent == 0 ? null : lines + (previous is 13 or 10 ? 0 : 1)));
         Report(TransferState.FileQueued, "Streaming source opened; no CNC acknowledgment protocol is configured.");
         await clock.DelayUntilAsync(clock.Seconds + cfg.InitialDelayMs / 1000d, token).ConfigureAwait(false);
         var buffer = new byte[cfg.CharacterDelayMs > 0 ? 1 : cfg.BurstLimit];

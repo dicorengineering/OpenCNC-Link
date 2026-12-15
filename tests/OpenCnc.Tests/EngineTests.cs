@@ -80,4 +80,21 @@ public class EngineTests
         await new TransferEngine(clock).SendAsync(new MemoryStream("A\r\nB\r\n"u8.ToArray()), p, link, null, default);
         Assert.True(clock.Seconds >= .23 + 6 / (480 * .8) - 1e-6); Assert.All(link.Writes, w => Assert.Equal(1, w.Count));
     }
+
+    [Theory]
+    [InlineData("A\r\nB\r\nC", 1, 1, 1, 2, 2, 2, 3)]
+    [InlineData("A\nB\rC\r\n", 1, 1, 2, 2, 3, 3, 3)]
+    public async Task ReportsTheLineOfTheLastAcceptedByte(string program, params int[] expectedLines)
+    {
+        var clock = new VirtualClock();
+        var link = new MemoryConnection(clock);
+        var profile = Profile() with { Pacing = Profile().Pacing with { CharacterDelayMs = 1 } };
+        using var source = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(program));
+        var updates = new List<TransferMetrics>();
+        await new TransferEngine(clock).SendAsync(source, profile, link, updates.Add, default);
+
+        Assert.Null(updates.First().LastAcceptedLine);
+        Assert.Equal(expectedLines.Select(line => (long?)line), updates.Where(update => update.State == TransferState.Sending).Select(update => update.LastAcceptedLine));
+        Assert.Equal((long?)expectedLines[^1], updates.Last().LastAcceptedLine);
+    }
 }

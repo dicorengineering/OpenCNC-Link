@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using OpenCnc.Infrastructure;
 
 namespace OpenCnc.Desktop;
 
@@ -42,8 +43,9 @@ internal sealed class StartupSettings : Window
         connectionNote.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         panel.Children.Add(connectionNote);
 
-        panel.Children.Add(new TextBlock { Text = "FANUC FOCAS2 runtime", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) });
         var runtime = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        if (string.Equals(focasLibraryPath, NativeProgramTransfer.InstalledFocasRuntime, StringComparison.OrdinalIgnoreCase))
+            focasLibraryPath = "";
         var library = new TextBox { Text = focasLibraryPath, Margin = new Thickness(0, 0, 8, 0) };
         System.Windows.Automation.AutomationProperties.SetName(library, "Path to Fwlib64.dll");
         var browse = new Button { Content = "Browse…", Margin = new Thickness(0) };
@@ -55,10 +57,20 @@ internal sealed class StartupSettings : Window
         DockPanel.SetDock(browse, Dock.Right);
         runtime.Children.Add(browse);
         runtime.Children.Add(library);
-        panel.Children.Add(runtime);
-        var runtimeNote = new TextBlock { Text = "Choose Fwlib64.dll from your FANUC package. Keep its companion DLLs in the same directory.", TextWrapping = TextWrapping.Wrap };
+        var vendor = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        vendor.Children.Add(runtime);
+        var runtimeNote = new TextBlock { Text = "Choose Fwlib64.dll from your vendor package. Leave this blank to let OpenCNC Link find the installed runtime.", TextWrapping = TextWrapping.Wrap };
         runtimeNote.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        panel.Children.Add(runtimeNote);
+        vendor.Children.Add(runtimeNote);
+        var fanucStatus = new TextBlock
+        {
+            Text = NativeProgramTransfer.FindFocasRuntime(focasLibraryPath) == null
+                ? "FANUC support can be added through OpenCNC Link Setup."
+                : "FANUC FOCAS2 runtime available.",
+            Margin = new Thickness(0, 16, 0, 5), TextWrapping = TextWrapping.Wrap
+        };
+        panel.Children.Add(fanucStatus);
+        panel.Children.Add(new Expander { Header = "Custom FANUC runtime", Content = vendor });
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
@@ -76,11 +88,12 @@ internal sealed class StartupSettings : Window
                 FocasLibraryPath = path;
                 DialogResult = true;
             }
-            catch (Exception e) { MessageBox.Show(this, e.Message, "OpenCNC Link settings", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception e) { ThemedMessageDialog.ShowNotice(this, "OpenCNC Link settings", e.Message, warning: true); }
         };
         actions.Children.Add(cancel);
         actions.Children.Add(save);
         panel.Children.Add(actions);
         Content = panel;
+        NativeWindowFrame.ConfigureDialog(this);
     }
 }

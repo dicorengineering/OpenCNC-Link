@@ -12,6 +12,8 @@ public sealed class LegacyComBridge(MachineProfile profile, string bridgePort, I
     public long BytesToConverter => Interlocked.Read(ref sent);
     public long BytesToComPort => Interlocked.Read(ref received);
     public bool Opened => Volatile.Read(ref started) != 0;
+    public bool MonitorPayload { get; set; }
+    public event Action<CommunicationEvent>? Event;
 
     public async Task RunAsync(CancellationToken token)
     {
@@ -48,6 +50,7 @@ public sealed class LegacyComBridge(MachineProfile profile, string bridgePort, I
         token.ThrowIfCancellationRequested();
         Flow.Reset(profile.Pacing.WaitForInitialXon);
         Volatile.Write(ref started, 1);
+        Event?.Invoke(CommunicationEvent.Create("Connection", $"COM passthrough connected to {profile.Endpoint}.", false));
         using var relay = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var close = relay.Token.Register(() => { remote.Abort(); local.Abort(); });
         var toCom = CopyDownstreamAsync(remote, local, relay.Token);
@@ -87,6 +90,12 @@ public sealed class LegacyComBridge(MachineProfile profile, string bridgePort, I
             deadline.CancelAfter(TimeSpan.FromSeconds(profile.Pacing.WriteTimeoutSeconds));
             await local.WriteAsync(bytes.AsMemory(0, count), deadline.Token).ConfigureAwait(false);
             Interlocked.Add(ref received, count);
+            Event?.Invoke(CommunicationEvent.Create("RX", $"Forwarded to COM: {count} bytes", MonitorPayload, bytes.AsSpan(0, count)));
+            if (profile.Serial.FlowControl == SerialFlow.XonXoff)
+                for (int index = 0; index < count; index++)
+                    if (bytes[index] is 0x11 or 0x13)
+                        Event?.Invoke(CommunicationEvent.Create("Flow", bytes[index] == 0x13 ? "XOFF received from CNC" : "XON received from CNC",
+                            MonitorPayload, bytes.AsSpan(index, 1)));
         }
     }
 
@@ -101,6 +110,7 @@ public sealed class LegacyComBridge(MachineProfile profile, string bridgePort, I
         }
         await write.ConfigureAwait(false);
         Interlocked.Add(ref sent, bytes.Length);
+        Event?.Invoke(CommunicationEvent.Create("TX", $"Forwarded from COM: {bytes.Length} bytes", MonitorPayload, bytes.Span));
         return true;
     }
 

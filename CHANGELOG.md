@@ -1,5 +1,161 @@
 # Changelog
 
+## 0.1.37 — 2026-12-14 — Experimental
+
+- **Send program** connects on demand and reports connection failures with the machine and endpoint. Resolved connection notices clear, and repeating the same blocked action briefly moves the error banner.
+- Setup provisions the signed FANUC FOCAS2 runtime and the app discovers it automatically.
+- Customize the active-line highlight and share it through editor color presets.
+- Use the horizontal Notepad++ menu bar in either layout. Open the editor in a focused pop-out directly from the transfer screen.
+- Match Notepad++ controls to the workspace theme and restore quick editing in the transfer preview.
+- Highlight connection status and show the action that matches it. Wrap error messages and display them on a yellow background.
+
+## 0.1.36 — 2026-12-14 — Experimental
+
+- Theme the color picker and add a screen eyedropper.
+- Match the active-line highlight to the code background, tighten the Notepad++ gutter, and carry custom gutter colors across app themes.
+- Keep editor navigation and acceptance in a shared toolbar in both embedded and pop-out editing. Back and the window close button return to the transfer workspace while retaining the draft.
+
+## 0.1.35 — 2026-12-14 — Experimental
+
+- Add visual text and background color pickers, typography options, and rules for address letters, words, ranges, and line prefixes in both program views.
+- Import and export color preferences for the active theme. Include a George’s Notepad++ preset with the dark editor, light gutter, and CNC colors from the reference screenshot.
+
+## 0.1.34 — 2026-12-14 — Experimental
+
+- Return from **Accept for transfer** to the preview without exposing a standalone editor, and keep the draft and its undo history available on reopen.
+- Use saved OpenCNC Link syntax colors for linked Notepad++ drafts, including exact G and M overrides. Set an independent Notepad++ editor background from **Colors…**.
+- Keep the transfer bar compact and avoid updating the preview from a failed save of the active editor tab.
+
+## 0.1.33 — 2026-12-14 — Experimental
+
+- Embed the bundled Notepad++ editor in a full-width workspace and pop out the same open window.
+- Accept edits from the editor in one click. Saving the working copy, including on close, refreshes the matching transfer preview.
+- Expand the code preview by hiding the machine and file panels temporarily.
+
+## 0.1.32 — 2026-12-14 — Experimental
+
+- Open the upstream Notepad++ editor from **Edit program**. Save edits to a separate draft and load them into the transfer preview with **Use saved edits**.
+- Bundle Notepad++ 8.9.9.1, G-code highlighting, and the corresponding upstream source. The Notepad++ window and OpenCNC Link can stay open independently.
+
+## 0.1.31 — 2026-12-03 — Experimental
+
+- Create and remove CNC folders on FANUC FOCAS and HEIDENHAIN LSV2. Folder removal requires an empty folder and typed confirmation.
+- Add `DELETE` confirmation for program deletion on HEIDENHAIN. Create a destination folder directly from either control's send dialog.
+
+## 0.1.30 — 2026-12-03 — Experimental
+
+- Keep the program editor open in its own window with multiple tabs and separate undo histories. Switch between it and the transfer workspace while retaining drafts.
+- Add regular-expression and whole-word search, previous/next matches, results, bookmarks, line operations, case conversion, wrapping and whitespace controls.
+- Save a per-machine default from the send dialog independently of sending, and show the saved destination in the dialog.
+
+## 0.1.29 — 2026-12-03 — Experimental
+
+- Delete one selected FANUC program from its CNC folder after typing `DELETE`.
+- Show green and red connection indicators on machine cards in both themes.
+- Edit in a separate program window with Find and Replace, Save copy, and Use for transfer. Keep the workspace preview read-only.
+
+## 0.1.28 — 2026-12-03 — Experimental
+
+- Recognize FANUC named programs and common variations in `%` framing. Report local validation errors separately from CNC write errors.
+- Show connection-specific diagnostics, including CNC folders and status for FANUC FOCAS and HEIDENHAIN LSV2.
+- Open the program picker in the machine's default PC program folder, with Recents as a fallback.
+
+## 0.1.27 — 2026-12-02 — Experimental
+
+- Show the program blocks in G-ZERO `.T` files with a setup report and a closing `%` line only.
+- Frame FANUC uploads for the FOCAS API and accept single ASCII O-number programs with an optional opening `%` line.
+- Save a default destination from the CNC or FTP folder browser for each machine.
+
+## 0.1.26 — 2026-11-30 — Experimental
+
+- Share the bundled .NET runtime between the desktop app, simulator, and broker to reduce the download and installed size.
+- Reduce temporary allocations for G-code highlighting and reuse file metadata from directory enumeration when scanning PC or network program folders.
+
+## 0.1.25 — 2026-11-30 — Experimental
+
+- Highlight G-code in the editor and CNC preview. Customize groups and individual G or M codes in **Colors…**, with presets saved separately for light and dark themes.
+
+## 0.1.24 — 2026-11-27 — Experimental
+
+- Show G-ZERO Lathe source lines read-only and guide operators to the posted program. Transfer posted G-ZERO code from its opening % line after the setup report.
+
+## 0.1.23 — 2026-11-27 — Experimental
+
+- Open allowed binary files such as `.L` read-only. Explain serial framing and flow-control conflicts before sending, and preserve the original bytes for compatible transfers.
+
+## 0.1.22 — 2026-11-27 — Experimental
+
+- Save complete named FANUC programs as `.nc` even when the control's program text has no O-number.
+- Widen the CNC directory and hide the PC folder list while the CNC directory is open.
+- Show the selected transfer's details in History and record the error message when a native CNC download fails.
+
+## 0.1.21 — 2026-11-27 — Experimental
+
+- Remove Activity and use its compact event row and text sizes in Serial monitor.
+
+## 0.1.20 — 2026-11-27 — Experimental
+
+- Show the current transfer line during drip-feed and retain the last line sent after a stop or completion. Selected-line starts show the absolute line in the transfer copy.
+- Move Serial monitor to Advanced mode and display hex and ASCII on captured event rows, including XON and XOFF.
+
+## 0.1.19 — 2026-11-27 — Experimental
+
+- Show the latest TX and RX bytes as live hex and ASCII in Serial monitor by default.
+- Make **Resume stream** explicit and add **Start from line** for profiles commissioned for selected-line starts.
+- Place **Cancel** next to **Send program** in the Basic transfer bar.
+
+## 0.1.18 — 2026-11-27 — Experimental
+
+- Keep fields, editor panes, tabs, and toolbars aligned as the workspace resizes. Apply themed scrollbars throughout the workspace.
+- Add a resizable CNC directory pane, remembered divider sizes, file-pane visibility controls, and program text zoom.
+
+## 0.1.17 — 2026-11-27 — Experimental
+
+- Choose a program directly in the **Drip-feed** pane and stay there after opening the file.
+- Fade in themed dialogs when Windows animation effects are enabled.
+- Show recent and folder files in Basic and Advanced modes with a resizable divider beside the editor.
+- Highlight stopped transfers in the machine list and show a prominent **Acknowledge stop** button on the selected machine.
+- Add a serial monitor with machine-specific TX/RX activity, XON/XOFF indicators, and optional byte samples.
+
+## 0.1.16 — 2026-11-26 — Experimental
+
+- Add **Connect all** and check shared-broker availability without holding idle leases.
+- Add a **Drip-feed** pane in Basic and Advanced modes with live status, the last XON/XOFF signal, pause, resume, stop, and local transmission progress.
+- Fix a crash when the editor scrolls past the last valid line during layout and retain the last local line count after an interrupted stream.
+
+## 0.1.15 — 2026-11-26 — Experimental
+
+- Reflow transfer panes in narrower windows, with a smaller machine sidebar and a pinned Basic Send bar.
+- Add line numbers to the editor and CNC preview, remove the dashboard footer text, and show COM passthrough in Advanced mode only.
+- Add Mazatrol Matrix Nexus HD I/O folder browsing, preview, and verified file copying through an existing folder.
+
+## 0.1.14 — 2026-11-26 — Experimental
+
+- Keep a large **Send program** button and the selected machine and filename visible in Basic mode.
+- Combine the PC editor and CNC file browser in **Program & transfer** for FANUC and HEIDENHAIN.
+- Focus the editor after opening an editable PC program and add an **Edit program** shortcut in Basic mode.
+- Apply the app theme to errors and confirmations. Show **Physical COM port** only for serial connections.
+
+## 0.1.13 — 2026-11-26 — Experimental
+
+- Save and preview HEIDENHAIN programs using the iTNC's readable text export. Check for a complete, nonempty text export before saving.
+
+## 0.1.12 — 2026-11-26 — Experimental
+
+- Scroll the CNC directory and destination picker about one row per wheel notch. The app shares the same wheel speed across scrollable views.
+- Choose the remote destination before sending to HEIDENHAIN or FANUC from either transfer tab.
+
+## 0.1.11 — 2026-11-26 — Experimental
+
+- Browse HEIDENHAIN iTNC 530 folders and preview or save `.H` and `.I` programs in **CNC files**.
+- Send a program to the folder open in the HEIDENHAIN browser while preserving existing programs.
+
+## 0.1.10 — 2026-11-26 — Experimental
+
+- Match the title bars on the dashboard, Machine Profile, Settings, and app prompts in both themes.
+- Include Python and pyLSV2 in the Windows installer and portable ZIP for HEIDENHAIN LSV2.
+- Support a private installer built from a FANUC runtime folder licensed for internal deployment.
+
 ## 0.1.9 — 2026-11-26 — Experimental
 
 - Load the FANUC Ethernet companion directly from the selected runtime folder.

@@ -277,7 +277,7 @@
       "opencnc.broker": {
         "type": "Project",
         "dependencies": {
-          "OpenCnc.Core": "[0.1.0, )"
+          "OpenCnc.Core": "[0.1.24, )"
         }
       },
       "opencnc.core": {
@@ -288,7 +288,7 @@
         "dependencies": {
           "FluentFTP": "[55.1.0, )",
           "Microsoft.Data.Sqlite": "[10.0.15, )",
-          "OpenCnc.Core": "[0.1.0, )",
+          "OpenCnc.Core": "[0.1.24, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )",
           "Serilog": "[4.4.0, )",
           "Serilog.Sinks.File": "[7.0.0, )",
@@ -299,7 +299,7 @@
       "opencnc.simulator": {
         "type": "Project",
         "dependencies": {
-          "OpenCnc.Core": "[0.1.0, )"
+          "OpenCnc.Core": "[0.1.24, )"
         }
       }
     },

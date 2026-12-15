@@ -4,6 +4,7 @@ Generated from restored runtime projects. Project code is MIT; dependencies reta
 
 | Package | Version | Declared license | Source |
 |---|---|---|---|
+| AvalonEdit | 6.3.1.120 | MIT | [Upstream](http://www.avalonedit.net/) |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT | [Upstream](https://github.com/CommunityToolkit/dotnet) |
 | FluentFTP | 55.1.0 | MIT | [Upstream](https://github.com/robinrodricks/FluentFTP) |
 | Microsoft.Data.Sqlite.Core | 10.0.15 | MIT | [Upstream](https://docs.microsoft.com/dotnet/standard/data/sqlite/) |
@@ -42,8 +43,11 @@ Generated from restored runtime projects. Project code is MIT; dependencies reta
 * SQLitePCLRaw / SourceGear SQLite native binaries: inspect the exact package notices above; SQLite itself is public domain. This release does not use SQLite encryption or proprietary extensions.
 * xUnit 2.9.3 and test adapter: Apache-2.0; Microsoft.NET.Test.Sdk: MIT (test-only).
 * pyftpdlib 2.1.0: MIT (test-only, not shipped).
+* CPython 3.14.10 Windows x64 embeddable package: Python Software Foundation License and bundled component notices in `Runtimes/LSV2/LICENSE.txt`. [Upstream](https://www.python.org/downloads/release/python-31410/).
+* pyLSV2 1.8.0: MIT; license in `Runtimes/LSV2/pylsv2-1.8.0.dist-info/licenses/LICENSE`. [Upstream](https://pypi.org/project/pyLSV2/1.8.0/).
+* Notepad++ 8.9.9.1: GPL version 3 with the upstream clarifications and exceptions. Copyright Don Ho and contributors. The Windows x64 editor executable is unmodified. `Runtimes/NotepadPlusPlus` includes `license.txt` and `npp.8.9.9.1-source.zip` with the corresponding source and build instructions. The OpenCNC editor integration DLL uses GPL-3.0-or-later; its source and build script are in `OpenCncEditor-source`. [Upstream release](https://github.com/notepad-plus-plus/notepad-plus-plus/releases/tag/v8.9.9.1).
 * NSIS 3.13 compiler distributed by NSIS-Tool 3.13.0: zlib/libpng, with component licenses in its COPYING file. Installer uses zlib compression. NSIS is a build tool; its installer stub retains the upstream license in `licenses/NSIS`.
 
 Review the inventory when upgrading dependencies. No claim of an independent legal audit is made.
 
-Optional native connections use separately installed components. FANUC FOCAS2 is proprietary vendor software and is not distributed here. HEIDENHAIN LSV2 uses pyLSV2 1.8.0 (MIT) in a separately installed Python environment. See the native CNC setup guide.
+FANUC FOCAS2 is proprietary to FANUC Corporation. The public installer’s FANUC component verifies or downloads the signed runtime during setup. See the [native CNC setup guide](docs/native-cnc.md) for runtime provenance and licensed offline builds.

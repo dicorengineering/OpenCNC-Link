@@ -4,19 +4,40 @@ using System.Text;
 namespace OpenCnc.Infrastructure;
 
 public sealed record FocasDirectoryEntry(string Name, string FullPath, bool IsDirectory, long? Size, string Comment, bool CanOpen)
+    : CncDirectoryEntry(Name, FullPath, IsDirectory, Size, Comment, CanOpen)
 {
-    public string Kind => IsDirectory ? "Folder" : CanOpen ? "Program" : "Restricted / other";
+    public bool IsWriteProtected { get; init; }
+
+    public override bool CanDelete => CanOpen && !IsWriteProtected && FullPath.IndexOfAny(['*', '?']) < 0
+        && (!IsDirectory || FocasProgramTransfer.IsUserProgramFolder(FullPath, includePathRoot: false));
 }
 
 public sealed record FocasProgramPreview(string Text, bool Truncated);
 
-public sealed partial class FocasProgramTransfer
+public sealed partial class FocasProgramTransfer : INativeProgramDirectoryEditor
 {
     public const string MemoryRoot = "//CNC_MEM/";
     private const int DirectoryPathLimit = 210;
     private const int ProgramPathLimit = 240;
     private const int PreviewBytes = 32 * 1024;
     private const int DirectoryPageSize = 16;
+
+    string INativeProgramBrowser.InitialFolder => MemoryRoot;
+
+    string? INativeProgramBrowser.ParentFolder(string folder) =>
+        folder == MemoryRoot ? null : folder[..(folder.LastIndexOf('/', folder.Length - 2) + 1)];
+
+    async Task<IReadOnlyList<CncDirectoryEntry>> INativeProgramBrowser.ListDirectoryAsync(string folder, CancellationToken token) =>
+        await ListMemoryAsync(folder, token);
+
+    async Task<(string Text, bool Truncated)> INativeProgramBrowser.PreviewAsync(CncDirectoryEntry entry, CancellationToken token)
+    {
+        var preview = await PreviewMemoryProgramAsync((FocasDirectoryEntry)entry, token);
+        return (preview.Text, preview.Truncated);
+    }
+
+    Task INativeProgramBrowser.DownloadEntryAsync(CncDirectoryEntry entry, string destination, CancellationToken token) =>
+        DownloadMemoryProgramAsync((FocasDirectoryEntry)entry, destination, token);
 
     public async Task<IReadOnlyList<FocasDirectoryEntry>> ListMemoryAsync(string folder, CancellationToken token)
     {
@@ -34,7 +55,8 @@ public sealed partial class FocasProgramTransfer
         await RunAsync(session => partial = ReadFolderProgram(RequireFolders(session), entry.FullPath, output, true, token), token);
         token.ThrowIfCancellationRequested();
         byte[] bytes = output.ToArray();
-        if (!partial && TryProgramNumber(entry.Name) is int number && ValidateProgram(bytes) != number)
+        if (!partial && TryProgramNumber(entry.Name) is int number
+            && RequireProgramNumber(ValidateProgramEnvelope(bytes, "preview"), "preview") != number)
             throw new IOException("FOCAS returned a different O-number for the selected program.");
         return new(Encoding.ASCII.GetString(bytes), partial);
     }
@@ -46,10 +68,90 @@ public sealed partial class FocasProgramTransfer
             (session, output) => ReadFolderProgram(RequireFolders(session), entry.FullPath, output, false, token));
     }
 
-    public Task UploadToMemoryFolderAsync(string source, string folder, CancellationToken token, Action? beforeWrite = null)
+    public bool CanCreateFolder(string parent) => IsUserProgramFolder(parent);
+
+    public async Task<string> CreateFolderAsync(string parent, string name, CancellationToken token)
+    {
+        if (!CanCreateFolder(parent)) throw new ArgumentException("Open a FANUC user program path to create a folder.");
+        ValidateMemoryPath(parent, true);
+        if (name.Length is < 1 or > 32 || name != name.Trim() || name.EndsWith('.') || !IsPathSegment(name)
+            || name.IndexOfAny(['*', '?', '<', '>', '"', '|']) >= 0)
+            throw new ArgumentException("Enter a FANUC folder name of up to 32 characters without path separators or wildcards.");
+        string path = parent + name + "/";
+        ValidateMemoryPath(path, true);
+        await RunAsync(session =>
+        {
+            var folders = RequireFolders(session);
+            if (ReadDirectory(folders, parent, token).Any(entry => entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("An entry with that name already exists in this folder.");
+            token.ThrowIfCancellationRequested();
+            CheckFolderMutation(session, folders.CreateFolder(path), "create the folder", folder: true);
+        }, token);
+        return path;
+    }
+
+    public Task DeleteMemoryProgramAsync(FocasDirectoryEntry entry, CancellationToken token) => !entry.IsDirectory
+        ? DeleteEntryAsync(entry, token) : throw new ArgumentException("Select one accessible FANUC program to delete.");
+
+    public Task DeleteEntryAsync(CncDirectoryEntry entry, CancellationToken token)
+    {
+        if (entry is not FocasDirectoryEntry { CanDelete: true } selected)
+            throw new ArgumentException("Select one accessible FANUC program or user folder to delete.");
+        ValidateMemoryPath(selected.FullPath, selected.IsDirectory);
+        string parent = selected.FullPath[..(selected.FullPath.LastIndexOf('/', selected.FullPath.Length - (selected.IsDirectory ? 2 : 1)) + 1)];
+        ValidateMemoryPath(parent, true);
+
+        return RunAsync(session =>
+        {
+            var folders = RequireFolders(session);
+            if (!ReadDirectory(folders, parent, token).Any(current => current == selected))
+                throw new IOException("The selected FANUC entry changed or is unavailable. Refresh the folder and select it again.");
+            if (selected.IsDirectory)
+            {
+                Check(folders.CountDirectory(selected.FullPath, out int children), "check whether the folder is empty");
+                if (children != 0) throw new IOException("The folder must be empty before it can be removed.");
+            }
+            token.ThrowIfCancellationRequested();
+            CheckFolderMutation(session, folders.DeleteEntry(selected.FullPath), selected.IsDirectory ? "remove the folder" : "delete the program", selected.IsDirectory);
+        }, token);
+    }
+
+    public static bool IsUserProgramFolder(string path, bool includePathRoot = true)
+    {
+        const string prefix = "//CNC_MEM/USER/PATH";
+        if (!path.StartsWith(prefix, StringComparison.Ordinal) || !path.EndsWith('/') || path.IndexOfAny(['*', '?']) >= 0) return false;
+        var remainder = path.AsSpan(prefix.Length);
+        int slash = remainder.IndexOf('/');
+        bool isProgramPath = (slash == 1 && remainder[0] is >= '1' and <= '9') || (slash == 2 && remainder[..slash].SequenceEqual("10"));
+        return isProgramPath
+            && (includePathRoot || slash + 1 < remainder.Length);
+    }
+
+    private static void CheckFolderMutation(IFocasProgramSession session, short status, string action, bool folder)
+    {
+        if (status == 0) return;
+        short? detail = status == 5 ? session.ReadErrorDetail() : null;
+        string reason = (status, detail) switch
+        {
+            (5, 1) => "The CNC rejected the path.",
+            (5, 2) => "The CNC folder is unavailable.",
+            (5, 4) => "An entry with that name already exists.",
+            (5, 5) when folder => "The folder is in use or is not empty.",
+            (5, 5) => "The program is selected at the CNC.",
+            (7, _) => "The CNC entry is write-protected.",
+            (8, _) => "The CNC has insufficient free memory.",
+            (13, _) => "The CNC denied the operation in its current state.",
+            _ => "Refresh the CNC folder to check the result."
+        };
+        string code = detail is short value ? $"{status}, detail {value}" : status.ToString();
+        throw new IOException($"FOCAS could not {action} (status {code}). {reason}");
+    }
+
+    public Task UploadToMemoryFolderAsync(string source, string folder, CancellationToken token, Action? beforeWrite = null,
+        Action<int>? onBytesAccepted = null)
     {
         ValidateMemoryPath(folder, true);
-        return UploadProgramAsync(source, folder, token, beforeWrite);
+        return UploadProgramAsync(source, folder, token, beforeWrite, onBytesAccepted);
     }
 
     private bool ReadFolderProgram(IFocasProgramFolderSession session, string path, Stream output, bool preview, CancellationToken token)
@@ -78,7 +180,10 @@ public sealed partial class FocasProgramTransfer
                 string path = folder + item.Name + (directory ? "/" : "");
                 bool canOpen = IsPathSegment(item.Name) && (item.Attributes & (directory ? 2u : 14u)) == 0
                     && path.Length <= (directory ? DirectoryPathLimit : ProgramPathLimit);
-                entries.Add(new(item.Name, path, directory, directory ? null : item.Size, item.Comment, canOpen));
+                entries.Add(new(item.Name, path, directory, directory ? null : item.Size, item.Comment, canOpen)
+                {
+                    IsWriteProtected = (item.Attributes & 1u) != 0
+                });
             }
             offset += page.Length;
         }
@@ -116,6 +221,8 @@ public sealed partial class FocasProgramTransfer
         private delegate short ListEntries(ushort handle, ref short count, ref DirectoryRequest request, nint entries);
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate short StartFileOperation(ushort handle, short kind, [MarshalAs(UnmanagedType.LPStr)] string path);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate short MutateEntry(ushort handle, [MarshalAs(UnmanagedType.LPStr)] string path);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct DirectoryCount { public short Folders, Files; }
@@ -183,6 +290,8 @@ public sealed partial class FocasProgramTransfer
         public short StartFolderWrite(string folder) => FolderExport<StartFileOperation>("cnc_dwnstart4")(handle, 0, folder);
         public short WriteFolderProgram(ref int count, byte[] bytes) => (folderWrite ??= FolderExport<Transfer>("cnc_download4"))(handle, ref count, bytes);
         public short EndFolderWrite() => FolderExport<End>("cnc_dwnend4")(handle);
+        public short CreateFolder(string path) => FolderExport<MutateEntry>("cnc_pdf_add")(handle, path);
+        public short DeleteEntry(string path) => FolderExport<MutateEntry>("cnc_pdf_del")(handle, path);
     }
 }
 
@@ -198,4 +307,6 @@ internal interface IFocasProgramFolderSession
     short StartFolderWrite(string folder);
     short WriteFolderProgram(ref int count, byte[] bytes);
     short EndFolderWrite();
+    short CreateFolder(string path);
+    short DeleteEntry(string path);
 }

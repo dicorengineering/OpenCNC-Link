@@ -1,0 +1,46 @@
+<Window x:Class="OpenCnc.Desktop.CncDestinationPicker"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="690" Height="525" MinWidth="540" MinHeight="390"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Background}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+ <Grid Margin="20">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <TextBlock x:Name="SourceFile" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,12"/>
+  <DockPanel Grid.Row="1" Margin="0,0,0,8">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button x:Name="UpButton" Content="Up" Click="GoUp"/>
+    <Button x:Name="RefreshButton" Content="Refresh" Click="Refresh" Margin="0"/>
+   </StackPanel>
+   <TextBox x:Name="FolderPath" IsReadOnly="True" FontFamily="Consolas" Margin="0,0,8,0" AutomationProperties.Name="Folder being browsed"/>
+  </DockPanel>
+  <DataGrid x:Name="Folders" Grid.Row="2" SelectionMode="Single" SelectionChanged="SelectionChanged"
+            MouseDoubleClick="OpenFromRow" PreviewKeyDown="OnFolderKeyDown" AutomationProperties.Name="CNC destination folders">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Folder" Binding="{Binding Name}" Width="*"/>
+   </DataGrid.Columns>
+  </DataGrid>
+  <StackPanel Grid.Row="3" Margin="0,8,0,0">
+   <TextBlock x:Name="Status" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+   <TextBlock x:Name="SavedFolder" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+   <TextBlock Text="Destination folder" Margin="0,0,0,4"/>
+   <TextBox x:Name="DestinationPath" IsReadOnly="True" FontFamily="Consolas" AutomationProperties.Name="Destination folder"/>
+  </StackPanel>
+  <WrapPanel Grid.Row="4" HorizontalAlignment="Right" Margin="0,12,0,0">
+   <Button x:Name="ControlFolderButton" Content="Use CNC current folder…" Click="UseControlFolder" Visibility="Collapsed"/>
+   <Button x:Name="CreateFolderButton" Content="New folder…" Click="CreateFolder"/>
+   <Button x:Name="OpenButton" Content="Open folder" Click="OpenFolder"/>
+   <Button x:Name="DefaultButton" Content="Make default" Click="SaveDefault"/>
+   <Button Content="Cancel" IsCancel="True"/>
+   <Button x:Name="SendButton" Content="Send to this folder" Click="Confirm" Style="{StaticResource PrimaryButton}" Margin="0"/>
+  </WrapPanel>
+ </Grid>
+</Window>

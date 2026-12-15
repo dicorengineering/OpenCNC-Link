@@ -2,19 +2,49 @@
 
 ## Machine setup
 
-Add a profile with a descriptive name, exact control model and department/location. Select Waveshare TCP, Serial or FTP. Set the actual endpoint and review every serial field. TCP profile framing describes what the converter is expected to use; it does not change device settings. FTP typically uses port 21, configured explicitly.
+Add a profile with a descriptive name, exact control model and department/location. Choose the connection type and enter its endpoint. **Physical COM port** is for a serial cable or USB-to-serial adapter plugged into the PC. TCP profile framing describes what the converter is expected to use; it does not change device settings. FTP typically uses port 21, configured explicitly.
 
 Use **Edit**, **Copy**, **Remove**, and profile import/export. Imports create new IDs, exclude credentials and disable hardware DNC commissioning. Search matches names, models, manufacturer and group. Turn grouping off for a flat dashboard. Themes and grouping persist locally.
 
-**Basic** shows the machine list, file preview and routine transfer actions. Select a Waveshare machine to see **COM passthrough**. Switch to **Advanced** for the folder library, diagnostics, activity and history, DNC controls, and profile import/export. The chosen view is saved locally. [COM passthrough setup](legacy-com.md).
+**Basic** shows the machine list, file browser, editor, and routine transfer actions. **Advanced** adds diagnostics, transfer history, profile import/export, **Serial monitor** for Waveshare or physical serial machines, and **COM passthrough** for Waveshare machines. Drip-feed appears in both modes on compatible profiles. The chosen view is saved locally. [COM passthrough setup](legacy-com.md).
 
-Open **Settings** to control launch at Windows sign-in and whether saved machines connect when the app opens. Startup connections check direct TCP, serial and file services in the background. Exclude individual machines using **Connect on startup (direct connections)** in the profile editor. Shared broker profiles request access when sending so opening the app leaves the CNC available to other workstations.
+Open **Settings** to control launch at Windows sign-in and whether saved machines connect when the app opens. Startup connections check direct TCP, serial and file services in the background. Exclude individual machines using **Connect on startup (direct connections)** in the profile editor. Use **Connect all** at the top to connect or check every saved machine manually, including machines excluded from startup. The button skips busy machines and those awaiting interruption acknowledgment. Broker checks release their lease immediately so other workstations can still send.
+
+Machine cards show green for an open serial connection or a file service that responded, and red for a disconnected machine. For FANUC, HEIDENHAIN, FTP, and Mazak the indicator reflects the latest connection check or successful file operation. Shared brokers open their serial connection on demand.
 
 ## Select and send
 
-Select a machine, then **Browse** (`Ctrl+O`) or drop a program onto the window. Each machine keeps its own open program and edit buffer while the app is running. The app checks the machine's **Program extensions** when opening and before sending. **Folder** selects a local directory, network drive or SMB path. The library lists up to 5,000 files that match the selected machine's extensions.
+Select a machine, then **Choose program** in the Basic transfer bar, **Browse** (`Ctrl+O`), or drop a program onto the window. Basic mode keeps the selected machine, filename and **Send program** visible while scrolling. Each machine keeps its own open program and edit buffer while the app is running. The app checks the machine's **Program extensions** when opening and before sending.
 
-Make quick edits in the program editor. **Go to line** (`Ctrl+G` from the editor) uses physical file line numbers starting at 1. Edited text goes into the transfer copy and leaves the source file intact. Files over 2 MiB show the first 32 KiB and send from the complete original. Files with mixed line endings or an encoding the editor cannot round-trip also open read-only. Preflight scans the complete transfer copy and checks raw serial framing and software-flow bytes. It detects an O-number in the first 32 KiB and computes SHA-256.
+**Send program** opens the connection if needed. If it cannot connect, the yellow banner names the machine and endpoint and shows the cause. The banner clears when the connection succeeds. Repeating a blocked action briefly moves the banner when Windows animations are enabled.
+
+An allowed extension such as `.L` can contain text or binary data. Binary programs open read-only and retain their original bytes on compatible file-transfer connections. If the file contains bytes the selected serial framing or XON/XOFF flow control cannot carry intact, OpenCNC Link shows the reason and disables sending. Export a plain-text NC program for that serial connection.
+
+G-ZERO Lathe source files open as a read-only source preview when `.L` is on the machine's list. Use **F12 → Post Process** in the full G-ZERO Lathe application with the post for the target machine. Include `.T` in the machine's extensions and open the generated file in OpenCNC Link. If a post includes a setup report, the editor and transfer copy start with the program after that report. Both posts with an opening `%` line and posts that start directly with program blocks are supported. [G-ZERO Lathe reference](https://www.g-zero.com/DownL/Manuals/l-basics.pdf)
+
+**Edit machine → Program** provides literal prefix and suffix text, line-ending conversion and an option to ensure `%` delimiters on the transfer copy. These framing settings are for connections that accept a configurable file or serial stream. FANUC FOCAS uses its protocol's framing automatically.
+
+Choose **Folder…** above **Recent files** or set **Default PC program folder (local / SMB)** in **Edit machine** to choose where **Browse…** and **Choose program…** open. With no configured folder, the picker uses the latest program's folder for that machine when available.
+
+In **CNC files**, browse into a folder and click **Make default**. You can also select a folder in the send dialog and click **Make default** there. The dialog displays the saved path, and you can close it after saving. The machine and send dialog open in that folder after restarting. Select **Clear default** in that folder to restore the machine's original starting folder. In the FTP **Remote files** tab, **Make default** updates the **Remote program directory**.
+
+The file pane remembers the last 20 programs opened for each machine on that PC. **Folder** adds files from a local directory, network drive or SMB path. The folder list shows up to 5,000 matching files.
+
+Drag the dividers for the machine list, CNC directory, and the PC files and editor. Double-click a divider to reset it, or focus it and use the arrow keys. In narrow windows some panes stack and their dividers move vertically. The CNC directory shares the workspace with the editor and preview. Use **Panels** to hide **CNC files** and bring back the PC folder list, or use **Browse** to choose a PC program while the CNC directory is open. The percentage menu changes editor and preview text size. OpenCNC Link remembers these settings on that PC.
+
+Open **Colors…** in the transfer workspace or editor. Select a style, then click its text or background swatch to open the picker. Choose **Eyedropper**, click a color anywhere on the screen, then select **Select color**. Press Esc to cancel sampling. You can enter `#RRGGBB` directly or set bold and italic. **Active line highlight** has its own swatch and is included in exported presets. Leave it blank to follow the code background automatically. The Notepad++ background, preview background, and gutter colors have separate settings.
+
+Choose **Add rule** to color address letters such as `F,S`, exact words such as `G0,M8,BEGIN`, an inclusive address range such as `G54..G59`, or lines starting with a prefix such as `[`. For numeric words, a rule can color the entire word, just the address letter, or just the value. Higher rules take priority for the part they match. Rules inherit unset properties from the plain-text style. Leading zeros and trailing decimal zeros match the same numeric word.
+
+Use **Import colors…** and **Export colors…** to move a preset between computers. Import loads a draft into the window. **Save colors** applies it to the current light or dark theme. To try the reference colors, import the bundled [George’s Notepad++ preset](../examples/George-NotepadPlusPlus.opencnc-colors.json).
+
+Make quick edits to local text programs directly in **Program & transfer**. Choose **Expand preview** to temporarily hide the machine list and file panes. **Restore panels** returns to the previous layout. Choose **Edit program** in Basic or **Open editor…** in Advanced to use the full editor. **Open in pop-out** opens it directly in its own window. Both layouts show the Notepad++ menu bar above the editor icons. Use **Pop out** and **Embed editor** to move the same draft between windows. For a program in a CNC directory, use **Save to PC** before editing.
+
+Click **Accept for transfer** in the editor toolbar to return to the preview with the current draft. **Back to transfer** or the window’s close button returns to the preview and keeps the draft open for further editing. **Edit program** reopens the draft and its undo history. Use **Send program** after review. A regular Notepad++ save also updates the matching preview. When that preview cannot be updated immediately, reopen the matching machine and program and choose **Load saved draft**. OpenCNC Link retains the source file and applies its encoding, line endings, and machine rules when preparing a transfer. If you save under a new filename with **Save As**, open that file separately in OpenCNC Link. [Notepad++ manual](https://npp-user-manual.org/)
+
+The bundled editor keeps its settings and saved drafts under `%LOCALAPPDATA%/OpenCncLink/NotepadPlusPlus` by default. It uses its own settings directory and opens a window per OpenCNC draft. An unpackaged developer build uses the built-in editor when the Notepad++ runtime is absent.
+
+Files over 2 MiB show the first 32 KiB and send from the complete original. Files with mixed line endings or an encoding the editor cannot round-trip also open read-only. Preflight scans the complete transfer copy and checks raw serial framing and software-flow bytes. It detects a program header in the first 32 KiB and computes SHA-256.
 
 You can also pass a program path as the first command-line argument to `OpenCnc.Desktop.exe`. It opens the preview only and never automatically connects or sends.
 
@@ -22,7 +52,21 @@ You can also pass a program path as the first command-line argument to `OpenCnc.
 
 Progress counts bytes accepted locally. Completion distinguishes local transmission and estimated serial drain. No raw TCP/serial status proves CNC receipt. Verify at the control after every transfer. FTP success additionally requires matching remote SIZE; it does not validate CNC interpretation.
 
-**Pause** is independent of CNC flow. **Resume** cannot override XOFF. **Cancel** (`Esc`) stops new attempts and closes an active stream. Bytes already queued outside the application cannot be recalled. After an interruption, the machine details show a notice that survives app restart. Check the CNC and converter queues, then click **Acknowledge** beside the notice. Start the next transfer separately.
+**Pause** is independent of CNC flow. **Resume** cannot override XOFF. **Cancel** (`Esc`) stops new attempts and closes an active stream. In Basic mode, **Cancel** is beside **Send program**. Bytes already queued outside the application cannot be recalled. After an interruption, the machine details show a notice that survives app restart. Check the CNC and converter queues, then click **Acknowledge stop** beside the notice. Start the next transfer separately.
+
+## Drip-feed
+
+Select a commissioned Waveshare or physical serial profile and open **Drip-feed…**. Click **Choose program…** in the pane or press `Ctrl+O`. The filename appears beside the button. With **Wait for initial XON** enabled, click **Start drip-feed** and then put the control in DNC receive mode while the app is waiting. Each send waits for a fresh XON. The pane shows the stream state, last XON or XOFF observed, and bytes and line endings accepted by the local transport. **Pause** holds the active stream. **Resume stream** continues from the same point when the control allows it. A CNC XOFF still requires XON. **Stop** ends the stream and calls for the normal interruption acknowledgment once the control and converter have been checked. Use **Review program** to open the editor and **Go to line**.
+
+**Current transfer line** shows the line containing the most recent byte accepted by the local transport. After a stop or completion, that position stays visible as **Last sent line**. Both numbers refer to the prepared transfer copy and include the starting offset when you use **Start from line…**.
+
+After a disconnect or stop, follow the CNC's established restart procedure. The local count describes transmission, and the control may have executed fewer blocks. For setups validated to accept a stream that begins at an approved restart point, enable **Allow drip-feed from a validated start line** in **Machine profile → DNC validation**. After acknowledging the stop and reconnecting, click **Start from line…** and enter the one-based physical line in the transfer copy. The count includes any prefix or delimiter your profile added. Review the first line shown in the confirmation. The app sends from that line through the end of the copy. Set up the control for your approved restart point before confirming. [DNC commissioning](dnc-safety.md)
+
+When a transfer stops and needs acknowledgment, the machine list marks it. Select that machine and check the CNC and converter queues, then click **Acknowledge stop** in the machine header to unlock transfer controls.
+
+## Serial monitor
+
+Switch to **Advanced**, select a Waveshare or physical serial profile, and open **Serial monitor**. It shows TX and RX counts and the last observed XON or XOFF. Captured event rows show **HEX** and **ASCII** directly. Select a row to expand its sample. **Latest TX bytes** and **Latest RX bytes** show a rolling sample of up to 64 bytes per direction. The selected machine is sampled even while you use another tab or Basic mode. Clear **Capture live bytes** to stop that capture. The payload option in **Diagnostics** can still collect samples for all machines. Some converters consume flow-control characters before they reach Windows.
 
 ## Receive
 
@@ -38,6 +82,6 @@ For FANUC CNC memory or iTNC program files over Ethernet, use a **FANUC FOCAS** 
 
 **Test TCP reachability** opens a short connection without sending program bytes. In shared mode it also verifies that the broker can reserve the converter and reach its data port. Disconnect an existing session before testing that machine. **Device web settings** opens the converter's HTTP management UI. With a shared broker profile, enter the converter's address in **Waveshare web host**.
 
-Idle read errors/EOF and TCP keepalive failures trigger backoff reconnection. Keepalive is not proof of health during an idle period, and no payload heartbeat is sent. Active transfers never reconnect-and-replay. The diagnostics tab shows framing, counts, last controls, retry attempts, timing and ownership notes. Use **Activity** for the live log and throughput graph. Optional payload monitoring shows a sample of the first 64 bytes per event. The UI retains its latest 500 events. Diagnostic export omits payloads and credentials. Rotating JSON logs retain state and flow events for 14 files. Raw FTP conversations are excluded.
+Idle read errors/EOF and TCP keepalive failures trigger backoff reconnection. Keepalive is not proof of health during an idle period, and no payload heartbeat is sent. Active transfers never reconnect-and-replay. The diagnostics tab shows framing, counts, last controls, retry attempts, timing and ownership notes. **Serial monitor** shows the live event log for the selected serial or Waveshare machine. Optional payload monitoring shows a sample of the first 64 bytes per event. The UI retains its latest 500 events. Diagnostic export omits payloads and credentials. Rotating JSON logs retain state and flow events for 14 files. Raw FTP conversations are excluded.
 
 Independent machines may transfer concurrently. Each endpoint is locked locally; use the shared broker and network restrictions for multiple workstations. See [ownership](ownership.md).

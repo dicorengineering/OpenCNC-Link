@@ -13,6 +13,10 @@ public sealed class FlowControl(IMonotonicClock clock)
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     public bool Blocked { get { lock (sync) return xoff || manual || initial; } }
     public TransferState State { get { lock (sync) return initial ? TransferState.WaitingForMachine : xoff ? TransferState.PausedByXoff : manual ? TransferState.ManuallyPaused : TransferState.Sending; } }
+    public (TransferState State, bool ManuallyPaused, byte? LastControl, DateTimeOffset? LastControlAt) Snapshot()
+    {
+        lock (sync) return (State, manual, LastControl, LastControlAt);
+    }
     public double ActiveSeconds { get { lock (sync) return clock.Seconds - pausedTotal - (Blocked ? clock.Seconds - pausedAt : 0); } }
     public void Reset(bool waitForXon)
     {

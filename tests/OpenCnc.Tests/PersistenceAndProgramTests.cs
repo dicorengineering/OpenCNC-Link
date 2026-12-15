@@ -47,6 +47,118 @@ public class PersistenceAndProgramTests : IDisposable
         Assert.False((puma with { ProgramExtensions = " " }).AllowsProgramFile("transfer.nc"));
     }
 
+    [Fact] public async Task BinaryProgramCanBeOpenedWithoutAllowingAnIncompatibleSerialTransfer()
+    {
+        var profile = EngineTests.Profile() with
+        {
+            ProgramExtensions = ".nc,.l",
+            Serial = new SerialSettings { DataBits = 7, FlowControl = SerialFlow.XonXoff }
+        };
+        var path = Path.Combine(directory, "source.L");
+        byte[] payload = [0x01, 0x00, 0x80, 0x11, 0x13, 0x45];
+        await File.WriteAllBytesAsync(path, payload);
+
+        Assert.True(profile.AllowsProgramFile(path));
+        var document = await ProgramDocument.OpenAsync(path, profile);
+        Assert.True(document.IsBinary);
+        Assert.NotNull(document.ReadOnlyReason);
+        Assert.Empty(document.Text);
+        string issue = Assert.IsType<string>(document.Inspection.GetSerialTransferIssue(profile));
+        Assert.Contains("7-bit", issue);
+        Assert.Contains("XON/XOFF", issue);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProgramFiles.InspectAsync(path, profile));
+        Assert.Null(document.Inspection.GetSerialTransferIssue(profile with { Connection = ConnectionKind.Ftp }));
+
+        var snapshot = Path.Combine(directory, "snapshot.L");
+        await document.PrepareTransferAsync(snapshot, "unused draft", new() { AddPercentDelimiters = true });
+        Assert.Equal(payload, await File.ReadAllBytesAsync(snapshot));
+    }
+
+    [Fact] public async Task PlainTextLProgramCanUseTheExistingSerialTransferPath()
+    {
+        var profile = EngineTests.Profile() with { ProgramExtensions = ".nc,.l" };
+        var path = Path.Combine(directory, "text.L");
+        await File.WriteAllBytesAsync(path, "%\r\nO1001\r\n(TEST)\r\n%\r\n"u8.ToArray());
+        var document = await ProgramDocument.OpenAsync(path, profile);
+        Assert.True(profile.AllowsProgramFile(path));
+        Assert.False(document.IsBinary);
+        Assert.Null(document.ReadOnlyReason);
+        Assert.Null(document.Inspection.GetSerialTransferIssue(profile));
+        await ProgramFiles.InspectAsync(path, profile);
+    }
+
+    [Fact] public async Task GZeroSourceOpensAsReadableSourceAndCannotBecomeATransfer()
+    {
+        var path = Path.Combine(directory, "lathe-source.L");
+        var record = Enumerable.Repeat((byte)' ', 128).ToArray();
+        record[0] = 1;
+        record[1] = 0;
+        record[2] = 17;
+        "MAT'L    fixture_"u8.CopyTo(record.AsSpan(3));
+        "5.0  "u8.CopyTo(record.AsSpan(123));
+        await File.WriteAllBytesAsync(path, [.. record, .. record]);
+
+        var profile = EngineTests.Profile();
+        var document = await ProgramDocument.OpenAsync(path, profile);
+        Assert.True(document.IsGZeroLatheSource);
+        Assert.Equal("MAT'L    fixture", document.Text);
+        Assert.NotNull(document.ReadOnlyReason);
+        Assert.Contains("post processor", document.GetTransferIssue(profile));
+        var snapshot = Path.Combine(directory, "snapshot");
+        await Assert.ThrowsAsync<InvalidDataException>(() => document.PrepareTransferAsync(snapshot, document.Text, new()));
+        Assert.False(File.Exists(snapshot));
+    }
+
+    [Theory]
+    [InlineData("\r\n", false)]
+    [InlineData("\r", true)]
+    [InlineData("\n", true)]
+    public async Task PostedGZeroProgramSendsOnlyTheProgramPart(string ending, bool transform)
+    {
+        var path = Path.Combine(directory, "posted.T");
+        var snapshot = Path.Combine(directory, "snapshot");
+        string code = string.Join(ending, "%", "O1001", "(CNC FILE FIXTURE)", "%", "");
+        string file = "[  TOOL fixture" + ending + "    description" + ending + "[ fixture.p" + ending + code;
+        await File.WriteAllTextAsync(path, file);
+
+        var profile = EngineTests.Profile();
+        var document = await ProgramDocument.OpenAsync(path, profile);
+        Assert.True(document.HasGZeroSetupReport);
+        Assert.Null(document.GetTransferIssue(profile));
+        Assert.StartsWith("%\r\nO1001", document.Text);
+        await document.PrepareTransferAsync(snapshot, document.Text, new() { AddPercentDelimiters = transform });
+        Assert.Equal(code, await File.ReadAllTextAsync(snapshot));
+        Assert.Equal(file, await File.ReadAllTextAsync(path));
+    }
+
+    [Theory]
+    [InlineData("O1001\r\n(CNC FILE FIXTURE)\r\nM30\r\n%\r\n", true)]
+    [InlineData("%\r\n", false)]
+    public async Task PostedGZeroProgramDoesNotMistakeItsClosingPercentForTheStart(string body, bool complete)
+    {
+        var path = Path.Combine(directory, "posted.T");
+        var snapshot = Path.Combine(directory, "snapshot");
+        string source = "[ %O1001\r\n[   TOOL 1\r\n[ var + C:\\LATHE\\DAT\\fixture.P\r\n" + body;
+        await File.WriteAllTextAsync(path, source);
+
+        var profile = EngineTests.Profile();
+        var document = await ProgramDocument.OpenAsync(path, profile);
+        if (complete)
+        {
+            Assert.Equal(body, document.Text);
+            Assert.Null(document.GetTransferIssue(profile));
+            await document.PrepareTransferAsync(snapshot, document.Text, new());
+            Assert.Equal(body, await File.ReadAllTextAsync(snapshot));
+            Assert.Equal(source, await File.ReadAllTextAsync(path));
+        }
+        else
+        {
+            Assert.Contains("No program blocks found", document.GetTransferIssue(profile));
+            await Assert.ThrowsAsync<InvalidDataException>(() => document.PrepareTransferAsync(snapshot, document.Text, new()));
+            Assert.False(File.Exists(snapshot));
+        }
+    }
+
     [Fact] public async Task EditingPreservesOriginalLineEndingsAndWritesOnlyTheTransferCopy()
     {
         var source = Path.Combine(directory, "source.nc");

@@ -37,16 +37,8 @@ public sealed class ConnectionSession : ITransferConnection, IAsyncDisposable
     {
         profile.Validate(); Profile = profile; this.factory = factory; this.clock = clock ?? new MonotonicClock(); Flow = new(this.clock);
     }
-    private void Emit(string kind, string message, ReadOnlySpan<byte> data = default)
-    {
-        string? hex = null, ascii = null;
-        if (MonitorPayload && !data.IsEmpty)
-        {
-            var sample = data[..Math.Min(64, data.Length)]; hex = Convert.ToHexString(sample);
-            ascii = new string(sample.ToArray().Select(b => b is >= 32 and < 127 ? (char)b : '.').ToArray());
-        }
-        Event?.Invoke(new(DateTimeOffset.UtcNow, kind, message, hex, ascii));
-    }
+    private void Emit(string kind, string message, ReadOnlySpan<byte> data = default) =>
+        Event?.Invoke(CommunicationEvent.Create(kind, message, MonitorPayload, data));
     private void SetState(ConnectionState state) { State = state; StateChanged?.Invoke(state); }
     public async Task ConnectAsync(CancellationToken token = default)
     {
@@ -113,7 +105,7 @@ public sealed class ConnectionSession : ITransferConnection, IAsyncDisposable
                             if (Profile.Serial.FlowControl == SerialFlow.XonXoff && b is 0x11 or 0x13)
                             {
                                 lock (sync) Flow.Observe(b);
-                                Emit("Flow", b == 0x13 ? "XOFF — paused by CNC" : "XON — ready from CNC");
+                                Emit("Flow", b == 0x13 ? "XOFF — paused by CNC" : "XON — ready from CNC", bytes.AsSpan(i, 1));
                             }
                             else payload.Add(b);
                         }
@@ -193,12 +185,14 @@ public sealed class ConnectionSession : ITransferConnection, IAsyncDisposable
     public async Task<TransferResult> SendAsync(Stream stream, bool dripFeed, CancellationToken token = default)
     {
         if (dripFeed && !Profile.DncCommissioned) throw new InvalidOperationException("DNC is disabled until this specific machine/profile has completed controlled hardware commissioning.");
+        if (dripFeed && stream.CanSeek && stream.Position != 0 && !Profile.DncLineStartEnabled)
+            throw new InvalidOperationException("This profile is not commissioned for selected-line starts.");
         var linked = BeginOperation(token, Profile.Pacing.WaitForInitialXon);
-        long sent = 0;
+        TransferMetrics? latest = null;
         try
         {
             var engine = new TransferEngine(clock);
-            var result = await engine.SendAsync(stream, Profile, this, m => { sent = m.BytesHandedToTransport; Progress?.Invoke(m); }, linked).ConfigureAwait(false);
+            var result = await engine.SendAsync(stream, Profile, this, m => { latest = m; Progress?.Invoke(m); }, linked).ConfigureAwait(false);
             lock (sync) { if (operationFailure != null) throw new IOException("Connection failed before operation cleanup.", operationFailure); }
             return result;
         }
@@ -207,8 +201,10 @@ public sealed class ConnectionSession : ITransferConnection, IAsyncDisposable
             var state = token.IsCancellationRequested ? TransferState.Cancelled : operationFailure != null ? TransferState.Interrupted : TransferState.Error;
             Interrupt(ex);
             var message = operationFailure?.Message ?? ex.Message;
-            Progress?.Invoke(new(state, sent, 0, sent, double.NaN, null, 0, 0, TimeSpan.Zero, TimeSpan.Zero, message));
-            return new(state, sent, null, message + " Delivery/restart safety unknown. No automatic replay.");
+            Progress?.Invoke(latest is { } metrics
+                ? metrics with { State = state, ApplicationQueuedBytes = 0, EstimatedBufferedBytes = double.NaN, Message = message }
+                : new(state, 0, 0, 0, double.NaN, null, 0, 0, TimeSpan.Zero, TimeSpan.Zero, message));
+            return new(state, latest?.BytesHandedToTransport ?? 0, null, message + " Delivery/restart safety unknown. No automatic replay.");
         }
         finally { EndOperation(); }
     }

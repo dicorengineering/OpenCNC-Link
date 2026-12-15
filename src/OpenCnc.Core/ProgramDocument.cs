@@ -9,8 +9,10 @@ public sealed class ProgramDocument
     public const int MaxEditableBytes = 2 * 1024 * 1024;
     private readonly Encoding? encoding;
     private readonly string lineEnding;
+    private readonly int sourceOffset;
 
-    private ProgramDocument(string path, ProgramInspection inspection, string text, Encoding? encoding, string lineEnding, string? readOnlyReason)
+    private ProgramDocument(string path, ProgramInspection inspection, string text, Encoding? encoding, string lineEnding,
+        string? readOnlyReason, bool isBinary = false, int sourceOffset = 0)
     {
         Path = path;
         Inspection = inspection;
@@ -18,18 +20,47 @@ public sealed class ProgramDocument
         this.encoding = encoding;
         this.lineEnding = lineEnding;
         ReadOnlyReason = readOnlyReason;
+        IsBinary = isBinary;
+        this.sourceOffset = sourceOffset;
     }
 
     public string Path { get; }
     public ProgramInspection Inspection { get; }
     public string Text { get; }
     public string? ReadOnlyReason { get; }
+    public bool IsBinary { get; }
+    public bool IsGZeroLatheSource => Inspection.GZeroSourcePreview != null;
+    public bool HasGZeroSetupReport => sourceOffset > 0;
+    private string? SourceTransferIssue => IsGZeroLatheSource
+        ? "Post this G-ZERO Lathe source with the machine’s post processor, then open the generated .T file."
+        : sourceOffset < 0 ? "No program blocks found after the G-ZERO setup report in the first 32 KiB. Open a complete posted program."
+        : HasGZeroSetupReport && IsBinary ? "The posted G-ZERO program contains binary data. Open a plain-text post for this machine."
+        : null;
+
+    public string? GetTransferIssue(MachineProfile profile)
+    {
+        if (SourceTransferIssue != null) return SourceTransferIssue;
+        if (!HasGZeroSetupReport && Inspection.GetSerialTransferIssue(profile) is { } issue)
+            return issue + " Open a plain-text NC export for this machine.";
+        return null;
+    }
 
     public static async Task<ProgramDocument> OpenAsync(string path, MachineProfile profile, CancellationToken token = default)
     {
-        var inspection = await ProgramFiles.InspectAsync(path, profile, token);
+        var inspection = await ProgramFiles.InspectSourceAsync(path, profile, token);
+        if (inspection.GZeroSourcePreview is { } source)
+        {
+            string status = inspection.Length > 32768 ? "G-ZERO Lathe source preview shows the first 256 records." : "G-ZERO Lathe source preview.";
+            return new(path, inspection, source, null, "\r\n", status, isBinary: true);
+        }
+        int offset = System.IO.Path.GetExtension(path).Equals(".t", StringComparison.OrdinalIgnoreCase)
+            ? GZeroLatheFiles.FindPostedProgramOffset(inspection.Preview) ?? 0
+            : 0;
+        if (offset < 0) return ReadOnly("Incomplete G-ZERO post.");
         if (inspection.Length > MaxEditableBytes)
-            return ReadOnly("Preview shows the first 32 KiB. Programs over 2 MiB open read-only.");
+            return offset == 0 && inspection.ContainsControlBytes
+                ? Binary()
+                : ReadOnly("Preview shows the first 32 KiB. Programs over 2 MiB open read-only.");
 
         var bytes = new byte[(int)inspection.Length];
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
@@ -40,20 +71,26 @@ public sealed class ProgramDocument
         try
         {
             var codec = Encoding.GetEncoding(profile.Program.EncodingName, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-            string original = codec.GetString(bytes);
-            if (ContainsNonEditingCharacters(original) || !codec.GetBytes(original).AsSpan().SequenceEqual(bytes))
+            var program = bytes.AsSpan(offset);
+            string original = codec.GetString(program);
+            if (original.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')))
+                return Binary();
+            if (ContainsNonEditingCharacters(original) || !codec.GetBytes(original).AsSpan().SequenceEqual(program))
                 return ReadOnly("This file cannot be edited without changing its character encoding.");
             string ending = FindLineEnding(original);
             if (ending.Length == 0)
-                return new ProgramDocument(path, inspection, original, null, "\r\n", "Files with mixed line endings open read-only.");
-            return new ProgramDocument(path, inspection, NormalizeNewlines(original), codec, ending, null);
+                return new ProgramDocument(path, inspection, original, null, "\r\n", "Files with mixed line endings open read-only.", sourceOffset: offset);
+            return new ProgramDocument(path, inspection, NormalizeNewlines(original), codec, ending, null, sourceOffset: offset);
         }
         catch (ArgumentException)
         {
-            return ReadOnly("This file does not match the selected program encoding. It opens read-only.");
+            return inspection.ContainsControlBytes ? Binary() : ReadOnly("This file does not match the selected program encoding. It opens read-only.");
         }
 
-        ProgramDocument ReadOnly(string reason) => new(path, inspection, NormalizeNewlines(inspection.Preview), null, "\r\n", reason);
+        ProgramDocument ReadOnly(string reason) =>
+            new(path, inspection, NormalizeNewlines(inspection.Preview[Math.Max(0, offset)..]), null, "\r\n", reason, sourceOffset: offset);
+        ProgramDocument Binary() =>
+            new(path, inspection, "", null, "\r\n", "Binary program. Transfers use the original bytes.", isBinary: true, sourceOffset: offset);
     }
 
     public byte[]? EncodeEdits(string text)
@@ -77,6 +114,7 @@ public sealed class ProgramDocument
 
     public async Task PrepareTransferAsync(string destination, string text, ProgramOptions options, CancellationToken token = default)
     {
+        if (SourceTransferIssue is { } issue) throw new InvalidDataException(issue);
         var edited = EncodeEdits(text);
         await using Stream input = edited == null
             ? new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true)
@@ -85,9 +123,9 @@ public sealed class ProgramDocument
         {
             var hash = await SHA256.HashDataAsync(input, token);
             if (Convert.ToHexString(hash) != Inspection.Sha256) throw new IOException("The source program changed. Open it again before sending.");
-            input.Position = 0;
+            input.Position = sourceOffset;
         }
-        await ProgramFiles.PrepareAsync(input, destination, options, token);
+        await ProgramFiles.PrepareAsync(input, destination, IsBinary ? new ProgramOptions() : options, token);
     }
 
     private static string NormalizeNewlines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
