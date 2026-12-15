@@ -10,6 +10,14 @@ An open-source Windows desktop application for native TCP-to-RS232, physical ser
 >
 > This software is provided AS IS, without warranty. Users are responsible for independently validating communication settings, verifying transferred programs, and testing all functions in a safe environment before use on production machinery. This project is not affiliated with or endorsed by Fanuc, Mazak, Waveshare, or other equipment manufacturers.
 
+## Windows downloads
+
+* [Windows installer (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.37/OpenCncLink-0.1.37-Setup.exe)
+* [Portable Windows x64 (.zip)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.37/OpenCncLink-0.1.37-win-x64.zip)
+* [Release notes and SHA-256 checksums](https://github.com/dicorengineering/OpenCNC-Link/releases/tag/v0.1.37)
+
+For portable use, extract the entire ZIP and run `OpenCnc.Desktop.exe`. The ZIP also includes `OpenCnc.Broker.exe` and `OpenCnc.Simulator.exe` with their shared runtime files.
+
 ## What works
 
 * Native asynchronous TCP client with socket keepalive and idle reconnection; no arbitrary data-channel heartbeats.
