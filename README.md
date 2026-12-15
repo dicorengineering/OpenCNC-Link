@@ -15,7 +15,7 @@ An open-source Windows desktop application for native TCP-to-RS232, physical ser
 * Native asynchronous TCP client with socket keepalive and idle reconnection; no arbitrary data-channel heartbeats.
 * Shared TCP/COM streaming engine with a bounded burst, serial-framing pacing, XON/XOFF, initial-XON waiting, manual pause, cancellation and explicit interruption acknowledgment.
 * Physical COM adapter with host XON/XOFF, RTS/CTS, and experimental software-observed DSR gating.
-* WPF/MVVM dashboard, searchable/grouped profiles, light/dark themes, read-only highlighted program preview, local/SMB folder library, drag-and-drop selection, diagnostics and SQLite history.
+* Searchable machine profiles, light and dark themes, a highlighted quick editor, and bundled Notepad++ in embedded and pop-out layouts. Includes local and SMB program browsing, diagnostics and transfer history.
 * FTP/explicit FTPS listing, upload, download, rename and confirmed delete; active/passive modes, connection retries and remote SIZE verification. No failed upload replay.
 * Windows DPAPI credentials, password-free profile import/export, bounded diagnostic monitoring, rotating structured logs and local crash records.
 * Finite-buffer CNC/converter simulator and optional TCP broker that grants one workstation at a time access to each converter.

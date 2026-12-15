@@ -12,6 +12,7 @@ No physical CNC, serial adapter or Waveshare unit was connected during developme
 | Physical COM | USB/native driver cancellation, RTS/CTS and DTR/DSR behavior | Adapter implemented; hardware unverified |
 | Fanuc RS232/DNC | Exact control/options, cable, parameters, delimiters | Unverified; no universal pinout |
 | Fanuc Ethernet FTP | Confirm CNC-side compatible FTP server and directory | Unverified; not every control supports this |
+| FANUC FOCAS2 | Confirm CNC file browsing, upload and download on the exact control and firmware | Simulated SDK transfers. Windows setup download, signatures and runtime discovery verified locally. |
 | Matrix/Matrix Nexus FTP | Firmware/option, server role, SIZE/listing/names/file formats | Generic local FTP tested only |
 | Matrix Nexus HD I/O | Control can import and export through the configured folder, supported extensions and share access | Local-folder browse, publish and receive tested. Physical control and shop share pending. |
 | FTPS | Control-specific TLS versions, certificate chain, data mode | Implemented, no control/server TLS validation yet |
