@@ -8,21 +8,23 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Border x:Name="Card" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
-            <Grid>
-              <Border x:Name="Marker" Width="3" HorizontalAlignment="Left" Margin="0,9" CornerRadius="1.5"/>
-              <ContentPresenter Margin="12,9,9,9"/>
-            </Grid>
+          <Border x:Name="Outline" Background="{DynamicResource Line}" Padding="1" CornerRadius="6">
+            <Border x:Name="Card" Background="{DynamicResource Surface}" CornerRadius="5" Padding="12,9,9,9">
+              <ContentPresenter/>
+            </Border>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Muted}"/>
+              <Setter TargetName="Outline" Property="Background" Value="{DynamicResource Muted}"/>
               <Setter TargetName="Card" Property="Background" Value="{DynamicResource SurfaceRaised}"/>
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              <!-- The rounded outline forms the entire stripe. Keep its inner edge straight and the text stationary. -->
+              <Setter TargetName="Outline" Property="Background" Value="{DynamicResource Accent}"/>
+              <Setter TargetName="Outline" Property="Padding" Value="4,1,1,1"/>
+              <Setter TargetName="Card" Property="CornerRadius" Value="0,5,5,0"/>
+              <Setter TargetName="Card" Property="Padding" Value="9"/>
               <Setter TargetName="Card" Property="Background" Value="{DynamicResource SurfaceRaised}"/>
-              <Setter TargetName="Marker" Property="Background" Value="{DynamicResource Accent}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

@@ -1,6 +1,8 @@
 # Hardware verification matrix
 
-No physical CNC, serial adapter or Waveshare unit was connected during development. All entries below remain **unverified** unless a future release adds dated evidence.
+Dicor reported shop testing on all its machines except the DMU 50 on 2026-12-16. This is operator feedback across earlier builds. The exact software versions, control firmware and results by operation have not yet been recorded. The table below tracks documented verification for each feature.
+
+For a 1.0 candidate, record the installed build, machine, control and firmware, connection type, date, operation and result. Start with the existing shop results and the remaining DMU 50 check. For each supported workflow, verify the transferred file against the intended program, including any expected line-ending or header changes. Record multi-PC access, interruption recovery and drip-feed results separately. Keep unverified workflows marked experimental.
 
 | Area | Required physical evidence | Current result |
 |---|---|---|

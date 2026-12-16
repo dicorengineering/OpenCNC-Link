@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43 — 2026-12-16 — Experimental
+
+- Extend the selected machine’s accent stripe to both ends of the card. Its outside corners follow the card’s rounded outline and its inside edge stays straight. Selecting a machine keeps the text in place.
+
 ## 0.1.42 — 2026-12-16 — Experimental
 
 - Confirm before closing OpenCNC Link with the editor open or changes pending. Choose **Save changes**, **Discard and close**, or **Cancel**. A failed save or conflicting edits keep the app open for review.
