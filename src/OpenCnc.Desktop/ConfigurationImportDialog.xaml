@@ -1,0 +1,81 @@
+<Window x:Class="OpenCnc.Desktop.ConfigurationImportDialog"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Import settings · OpenCNC Link" WindowStartupLocation="CenterOwner"
+ Width="710" Height="770" MinWidth="510" MinHeight="390" UseLayoutRounding="True"
+ Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13">
+ <Window.Resources>
+  <Style x:Key="Section" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource Surface}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="CornerRadius" Value="7"/>
+   <Setter Property="Padding" Value="15,10"/>
+   <Setter Property="Margin" Value="0,0,0,10"/>
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="16"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,0,0,4"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="20,16,16,16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,4,14">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button Content="Select all" Click="SelectAll"/>
+    <Button Content="Clear all" Click="ClearAll" Margin="0"/>
+   </StackPanel>
+   <StackPanel Margin="0,0,10,0">
+    <TextBlock Text="Import settings" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock x:Name="SourceLabel" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+   </StackPanel>
+  </DockPanel>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+   <StackPanel Margin="0,0,5,0">
+    <Border Style="{StaticResource Section}" x:Name="MachineBox">
+     <StackPanel>
+      <DockPanel>
+       <CheckBox x:Name="SelectMachines" DockPanel.Dock="Right" Content="All machines" Margin="0" Click="ToggleMachines"/>
+       <TextBlock x:Name="MachineHeading" Style="{StaticResource Heading}"/>
+      </DockPanel>
+      <WrapPanel>
+       <CheckBox x:Name="Connections" Content="Connections and program rules" IsChecked="True"/>
+       <CheckBox x:Name="Folders" Content="Default folders" IsChecked="True" ToolTip="PC program folder, CNC destination and FTP folder"/>
+       <CheckBox x:Name="Passthrough" Content="COM passthrough" IsChecked="True"/>
+      </WrapPanel>
+      <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1" Padding="0,3">
+       <ScrollViewer x:Name="MachinesScroll" MaxHeight="176" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+        <StackPanel x:Name="MachineRows"/>
+       </ScrollViewer>
+      </Border>
+      <TextBlock x:Name="MachineNote" Style="{StaticResource MutedText}" Margin="0,8,0,1" FontSize="12"/>
+     </StackPanel>
+    </Border>
+    <StackPanel x:Name="PreferencesBox">
+     <Border Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Text="Appearance and workspace" Style="{StaticResource Heading}"/>
+       <UniformGrid Columns="2" x:Name="AppearanceChoices"/>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Text="Startup and connectivity" Style="{StaticResource Heading}"/>
+       <StackPanel x:Name="StartupChoices"/>
+       <TextBlock x:Name="RuntimePath" Style="{StaticResource MutedText}" Margin="20,0,0,3" FontSize="12"/>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+  <DockPanel Grid.Row="2" Margin="0,12,4,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button Content="Cancel" IsCancel="True"/>
+    <Button x:Name="Apply" Content="Import selected" Style="{StaticResource PrimaryButton}" Margin="0" Click="Confirm"/>
+   </StackPanel>
+   <TextBlock x:Name="Summary" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+  </DockPanel>
+ </Grid>
+</Window>

@@ -52,6 +52,13 @@ internal sealed class WorkspacePaneSplit
         };
     }
 
+    public void Restore(double columns, double rows)
+    {
+        wide = columns;
+        tall = rows;
+        Arrange(showingFirst == true, Stacked, reset: true);
+    }
+
     public void Arrange(bool showFirst, bool stacked, bool reset = false)
     {
         if (!reset && showingFirst == showFirst && Stacked == stacked) return;

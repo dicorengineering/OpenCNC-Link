@@ -2,7 +2,7 @@
 
 An open-source Windows desktop application for native TCP-to-RS232, physical serial, program transfer, experimental DNC, and FTP/FTPS. No virtual COM driver, Vircom, or SerialLoom is needed for the direct TCP workflow.
 
-**Version 0.1.43 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
+**Version 0.1.44 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
 
 > **AI-GENERATED SOFTWARE — NOT INDEPENDENTLY AUDITED**
 >
@@ -12,10 +12,10 @@ An open-source Windows desktop application for native TCP-to-RS232, physical ser
 
 ## Windows downloads
 
-* [Standalone Windows x64 (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.43/OpenCncLink-0.1.43-Portable.exe)
-* [Windows installer (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.43/OpenCncLink-0.1.43-Setup.exe)
-* [Portable Windows x64 (.zip)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.43/OpenCncLink-0.1.43-win-x64.zip)
-* [Release notes and SHA-256 checksums](https://github.com/dicorengineering/OpenCNC-Link/releases/tag/v0.1.43)
+* [Standalone Windows x64 (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.44/OpenCncLink-0.1.44-Portable.exe)
+* [Windows installer (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.44/OpenCncLink-0.1.44-Setup.exe)
+* [Portable Windows x64 (.zip)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.44/OpenCncLink-0.1.44-win-x64.zip)
+* [Release notes and SHA-256 checksums](https://github.com/dicorengineering/OpenCNC-Link/releases/tag/v0.1.44)
 
 Open the standalone EXE directly. It caches its bundled files on first launch. For a portable folder, extract the entire ZIP and run `OpenCnc.Desktop.exe`. The ZIP also includes `OpenCnc.Broker.exe` and `OpenCnc.Simulator.exe` with their shared runtime files.
 
@@ -26,7 +26,8 @@ Open the standalone EXE directly. It caches its bundled files on first launch. F
 * Physical COM adapter with host XON/XOFF, RTS/CTS, and experimental software-observed DSR gating.
 * Searchable machine profiles, light and dark themes, a highlighted quick editor, and bundled Notepad++ in embedded and pop-out layouts. Includes local and SMB program browsing, diagnostics and transfer history.
 * FTP/explicit FTPS listing, upload, download, rename and confirmed delete; active/passive modes, connection retries and remote SIZE verification. No failed upload replay.
-* Windows DPAPI credentials, password-free profile import/export, bounded diagnostic monitoring, rotating structured logs and local crash records.
+* [Export all settings and selectively import them](docs/user-manual.md#move-settings-between-pcs) with **Advanced → Config**. Includes machine profiles, folder defaults, workspace preferences and both editor palettes. Windows DPAPI passwords stay local.
+* Bounded diagnostic monitoring, rotating structured logs and local crash records.
 * Finite-buffer CNC/converter simulator and optional TCP broker that grants one workstation at a time access to each converter.
 * Self-contained Windows x64 portable package and per-user NSIS installer. Normal use does not require administrator privileges.
 * Optional Windows sign-in launch and a [legacy COM bridge](docs/legacy-com.md) for software that requires a local serial port. The bridge uses an existing Windows virtual COM pair. Native TCP stays available without a driver.

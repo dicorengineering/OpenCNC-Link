@@ -177,11 +177,11 @@
    </StackPanel>
    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
     <Button Content="Connect all" Style="{StaticResource MachineListAction}" Command="{Binding ConnectAllCommand}" ToolTip="Connect to the saved machines and check shared broker access"/>
-    <Button Content="Profiles ▾" Style="{StaticResource ToolbarButton}" Click="ShowWorkspaceMenu" Tag="{Binding}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
+    <Button Content="Config ▾" Style="{StaticResource ToolbarButton}" Click="ShowWorkspaceMenu" Tag="{Binding}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}" ToolTip="Import or export OpenCNC Link settings">
      <Button.ContextMenu>
       <ContextMenu Style="{StaticResource WorkspaceMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
-       <MenuItem Header="Import profiles…" Command="{Binding ImportProfilesCommand}"/>
-       <MenuItem Header="Export profiles…" Command="{Binding ExportProfilesCommand}"/>
+       <MenuItem Header="Import settings…" Command="{Binding ImportSettingsCommand}"/>
+       <MenuItem Header="Export all settings…" Command="{Binding ExportSettingsCommand}"/>
       </ContextMenu>
      </Button.ContextMenu>
     </Button>
@@ -372,10 +372,10 @@
        <Style.Triggers><DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
       </Style></StackPanel.Style>
       <TextBlock Text="Add your first machine" FontWeight="SemiBold" FontSize="21" TextAlignment="Center"/>
-      <TextBlock Text="Create a profile or import saved profiles from another PC." Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,18"/>
+      <TextBlock Text="Create a profile or import settings from another PC." Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,18"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
        <Button Content="Add machine" Style="{StaticResource PrimaryButton}" Command="{Binding AddMachineCommand}"/>
-       <Button Content="Import profiles…" Command="{Binding ImportProfilesCommand}" Margin="0"/>
+       <Button Content="Import settings…" Command="{Binding ImportSettingsCommand}" Margin="0"/>
       </StackPanel>
       <Button Content="Add simulator profile" Command="{Binding AddSimulatorCommand}" Style="{StaticResource ToolbarButton}" HorizontalAlignment="Center"
               Margin="0,8,0,0" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>

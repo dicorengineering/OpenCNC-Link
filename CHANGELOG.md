@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.44 — 2026-12-16 — Experimental
+
+- Replace the Advanced profile menu with **Config → Export all settings** and **Import settings**. The same import is available on a new PC and accepts older machine profile files.
+- Choose individual machines and settings before importing. Set up connections, program rules, folder defaults, COM passthrough, workspace layout, startup and both editor palettes independently. Existing machines are marked **Update** and unchecked by default.
+- Keep the separate editor color preset tools. Remember the machine panel's collapsed state and selected COM passthrough port.
+- Keep saved passwords, history and interruption state local. Imported connections require local DNC confirmation.
+
 ## 0.1.43 — 2026-12-16 — Experimental
 
 - Extend the selected machine’s accent stripe to both ends of the card. Its outside corners follow the card’s rounded outline and its inside edge stays straight. Selecting a machine keeps the text in place.

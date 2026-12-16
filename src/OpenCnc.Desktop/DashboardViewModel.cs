@@ -273,6 +273,9 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     }
     private void OnSelectedMachinePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MachineItem.LegacyPort) && sender is MachineItem { LegacyPort: { Length: > 0 } port } machine
+            && LegacyPorts.Contains(port, StringComparer.OrdinalIgnoreCase))
+            _ = Guard(() => { store.SetSetting("legacy-com:" + machine.Profile.Id, port); return Task.CompletedTask; });
         if (e.PropertyName is nameof(MachineItem.Busy) or nameof(MachineItem.InterventionNeeded) or nameof(MachineItem.Status)) RefreshSendCommands();
         if (e.PropertyName is nameof(MachineItem.IsConnected) or nameof(MachineItem.InterventionNeeded) or nameof(MachineItem.Busy))
             ClearResolvedError();
@@ -1286,21 +1289,6 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         try { machine.RunningOperation = action(machine.Cancellation.Token); await machine.RunningOperation; }
         finally { machine.RunningOperation = null; machine.Cancellation.Dispose(); machine.Cancellation = null; machine.Busy = false; }
     }
-    [RelayCommand] private async Task ExportProfilesAsync() => await Guard(async () =>
-    {
-        var dialog = new SaveFileDialog { FileName = "opencnc-profiles.json", Filter = "Profiles|*.json" }; if (dialog.ShowDialog() == true) await File.WriteAllTextAsync(dialog.FileName, ProfileJson.Export(Machines.Select(m => m.Profile)));
-        Notification = "Profile export contains no passwords. Credentials stay protected by Windows DPAPI.";
-    });
-    [RelayCommand] private async Task ImportProfilesAsync() => await Guard(async () =>
-    {
-        var dialog = new OpenFileDialog { Filter = "Profiles|*.json" }; if (dialog.ShowDialog() != true) return;
-        if (new FileInfo(dialog.FileName).Length > 4_000_000) throw new IOException("Profile import exceeds 4 MB.");
-        foreach (var source in ProfileJson.Import(await File.ReadAllTextAsync(dialog.FileName)))
-        {
-            var p = source with { Id = Guid.NewGuid(), DncCommissioned = false, DncLineStartEnabled = false }; await store.SaveAsync(p); Machines.Add(new(p));
-        }
-        OnPropertyChanged(nameof(MachineCount)); SelectedMachine ??= Machines.FirstOrDefault(); Notification = "Profiles imported as new machines. DNC commissioning must be confirmed locally; passwords were not imported.";
-    });
     [RelayCommand] private async Task ExportLogsAsync() => await Guard(async () =>
     {
         var dialog = new SaveFileDialog { FileName = "opencnc-diagnostics.json", Filter = "Diagnostics|*.json" }; if (dialog.ShowDialog() != true) return;

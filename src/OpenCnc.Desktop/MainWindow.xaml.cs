@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         };
         Loaded += async (_, _) =>
         {
+            if (vm.ReadWorkspaceSize("machines-collapsed", 0, 0, 1) > 0) SetMachinePanelCollapsed(true);
             await vm.InitializeAsync();
             if (!string.IsNullOrWhiteSpace(initialProgram)) try { await vm.LoadProgramAsync(initialProgram); } catch (Exception ex) { vm.ShowError(ex.Message); }
         };
@@ -192,7 +193,14 @@ public partial class MainWindow : Window
 
     private void ToggleMachinePanel(object sender, RoutedEventArgs e)
     {
-        machinesCollapsed = !machinesCollapsed;
+        SetMachinePanelCollapsed(!machinesCollapsed);
+        vm.SaveWorkspaceSize("machines-collapsed", machinesCollapsed ? 1 : 0);
+    }
+
+    private void SetMachinePanelCollapsed(bool collapsed)
+    {
+        if (machinesCollapsed == collapsed) return;
+        machinesCollapsed = collapsed;
         string action = machinesCollapsed ? "Show machine list" : "Hide machine list";
         MachinePanelButton.ToolTip = action;
         AutomationProperties.SetName(MachinePanelButton, action);

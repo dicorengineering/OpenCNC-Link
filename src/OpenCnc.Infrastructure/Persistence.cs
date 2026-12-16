@@ -28,10 +28,16 @@ public sealed class SqliteStore : IProfileStore
     });
     public Task SaveAsync(MachineProfile profile) => Task.Run(() =>
     {
-        profile.Validate(); using var db = Open(); using var cmd = db.CreateCommand();
+        using var db = Open();
+        SaveProfile(db, profile);
+    });
+    private static void SaveProfile(SqliteConnection db, MachineProfile profile, SqliteTransaction? transaction = null)
+    {
+        profile.Validate(); using var cmd = db.CreateCommand();
+        cmd.Transaction = transaction;
         cmd.CommandText = "INSERT INTO profiles VALUES ($id,$json) ON CONFLICT(id) DO UPDATE SET json=excluded.json";
         cmd.Parameters.AddWithValue("$id", profile.Id.ToString()); cmd.Parameters.AddWithValue("$json", JsonSerializer.Serialize(profile, ProfileJson.Options)); cmd.ExecuteNonQuery();
-    });
+    }
     public Task DeleteAsync(Guid id) => Task.Run(() => { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM profiles WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id.ToString()); cmd.ExecuteNonQuery(); });
     public Task RecordAsync(TransferHistory history) => Task.Run(() =>
     {
@@ -50,7 +56,26 @@ public sealed class SqliteStore : IProfileStore
     }
     public void SetSetting(string key, string value)
     {
-        using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT INTO settings VALUES($key,$value) ON CONFLICT(key) DO UPDATE SET value=excluded.value"; cmd.Parameters.AddWithValue("$key", key); cmd.Parameters.AddWithValue("$value", value); cmd.ExecuteNonQuery();
+        using var db = Open();
+        SaveSetting(db, key, value);
+    }
+    private static void SaveSetting(SqliteConnection db, string key, string value, SqliteTransaction? transaction = null)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = "INSERT INTO settings VALUES($key,$value) ON CONFLICT(key) DO UPDATE SET value=excluded.value";
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.Parameters.AddWithValue("$value", value);
+        cmd.ExecuteNonQuery();
+    }
+    public void ApplyConfiguration(ConfigurationImport import, Action<bool> applyStartup)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        foreach (var change in import.Machines) SaveProfile(db, change.Profile, transaction);
+        foreach (var (key, value) in import.Settings) SaveSetting(db, key, value, transaction);
+        if (import.LaunchAtSignIn is bool startup) applyStartup(startup);
+        transaction.Commit();
     }
 }
 

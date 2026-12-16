@@ -2,17 +2,31 @@
 
 ## Machine setup
 
-On a new PC, choose **Add machine** to create a profile or **Import profiles…** to use a profile export from another PC. To try the app without a physical connection, switch to **Advanced** and select **Add simulator profile**.
+On a new PC, choose **Add machine** to create a profile or **Import settings…** to use a settings file or earlier machine profile export. To try the app without a physical connection, switch to **Advanced** and select **Add simulator profile**.
 
 Add a profile with a descriptive name, exact control model and department/location. Choose the connection type and enter its endpoint. **Physical COM port** is for a serial cable or USB-to-serial adapter plugged into the PC. TCP profile framing describes what the converter is expected to use; it does not change device settings. FTP typically uses port 21, configured explicitly.
 
-Use **Edit**, **Copy**, **Remove**, and profile import/export. Imports create new IDs, exclude credentials and disable hardware DNC commissioning. Search matches names, models, manufacturer and group. Use the layers button beside **Search machines** to group the list by department or location. The sun or moon beside **Settings** switches between light and dark mode. The app remembers both choices on this PC.
+Use **Edit**, **Copy** and **Remove** to manage profiles. Search matches names, models, manufacturer and group. Use the layers button beside **Search machines** to group the list by department or location. The sun or moon beside **Settings** switches between light and dark mode. The app remembers both choices on this PC.
 
-**Basic** shows the machine list, file browser, editor, and routine transfer actions. **Advanced** adds diagnostics, transfer history, profile import/export, **Serial monitor** for Waveshare or physical serial machines, and **COM passthrough** for Waveshare machines. Drip-feed appears in both modes on compatible profiles. The chosen view is saved locally. [COM passthrough setup](legacy-com.md).
+**Basic** shows the machine list, file browser, editor, and routine transfer actions. **Advanced** adds diagnostics, transfer history, **Config**, **Serial monitor** for Waveshare or physical serial machines, and **COM passthrough** for Waveshare machines. Drip-feed appears in both modes on compatible profiles. The chosen view is saved locally. [COM passthrough setup](legacy-com.md).
 
 Open **Settings** to control launch at Windows sign-in and whether saved machines connect when the app opens. Startup connections check direct TCP, serial and file services in the background. Exclude individual machines using **Connect on startup (direct connections)** in the profile editor. Use **Connect all** at the top to connect or check every saved machine manually, including machines excluded from startup. The button skips busy machines and those awaiting interruption acknowledgment. Broker checks release their lease immediately so other workstations can still send.
 
 Machine cards show green for an open serial connection or a file service that responded, and red for a disconnected machine. For FANUC, HEIDENHAIN, FTP, and Mazak the indicator reflects the latest connection check or successful file operation. Shared brokers open their serial connection on demand.
+
+## Move settings between PCs
+
+1. In **Advanced**, open **Config → Export all settings…** and save the `.opencnc.json` file. It contains addresses, usernames, paths and notes in plain text. Share it only with trusted operators.
+2. On the other PC, select **Import settings…** on the welcome screen or under **Advanced → Config**. Open the file. Older profile-only JSON files show only the machine options.
+3. Check the selection, then choose **Import selected**. Use **Clear all** to start with just the items you need. **Add** creates a new local machine. **Update** matches a local ID or a unique machine name and is unchecked initially. Unselected machines remain in place.
+
+To copy only folders, clear everything, check **Default folders**, then select the matching machines. This moves the PC program folder, CNC destination and FTP folder. The native browser root and Mazak HD I/O share are part of the connection. **COM passthrough** copies the port choice. Verify the port and folder access on each PC.
+
+Updating **Connections and program rules** disconnects the selected machines. Finish active operations and save pending edits first. Check addresses, enter FTP passwords on the new PC and confirm local DNC commissioning again. Importing settings does not start a transfer. The connect-on-launch choice applies the next time you open the app.
+
+You can also select theme, mode, grouping, pane sizes and visibility, zoom, either editor palette, startup preferences and the custom FANUC runtime location. Windows sign-in and the runtime path require explicit selection. Verify the local runtime before accepting its path. Use **View → Editor colors…** for standalone color presets.
+
+The file covers OpenCNC Link settings. Saved passwords, programs, working drafts, recent files, transfer history, live status, Notepad++'s own private files and runtime binaries stay local.
 
 ## Select and send
 

@@ -1,6 +1,6 @@
 # Connect from multiple workstations
 
-Every workstation can use the same set of machine profiles. Install OpenCNC Link on each PC, create a profile for each converter on one PC, and use **Export profiles** and **Import profiles** to distribute them. Imports create local copies and require each profile's DNC commissioning to be confirmed before drip-feeding. Passwords are excluded.
+Every workstation can use the same set of machine profiles. Install OpenCNC Link on each PC, create a profile for each converter on one PC, and use **Advanced → Config → Export all settings**. On the next PC choose **Import settings** and select the machines to copy. [Review the import options](user-manual.md#move-settings-between-pcs), enter local passwords and confirm DNC commissioning before drip-feeding.
 
 ## Direct access
 

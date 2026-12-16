@@ -30,4 +30,11 @@ internal static class SignInStartup
         if (command.Length > 260) throw new InvalidOperationException("Move the portable app to a shorter path before enabling startup.");
         key.SetValue(Entry, command, RegistryValueKind.String);
     }
+
+    internal static void RestoreCommand(string? original)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (original == null) key.DeleteValue(Entry, throwOnMissingValue: false);
+        else key.SetValue(Entry, original, RegistryValueKind.String);
+    }
 }
