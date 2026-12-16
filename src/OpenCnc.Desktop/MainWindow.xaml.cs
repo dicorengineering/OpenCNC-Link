@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private readonly NotepadPlusPlusEditor notepadPlusPlus = new();
     private bool editorBridgeBusy;
     private const double MachinePanelMinWidth = 164;
-    private const double MachineRailWidth = 34;
+    private const double MachineDividerWidth = 12;
     private bool machinesCollapsed;
     private DoubleAnimation? machinePanelTransition;
     private double preferredMachineWidth;
@@ -126,9 +126,9 @@ public partial class MainWindow : Window
         if (machinePanelTransition == null && !MachineSplitter.IsDragging)
         {
             var (expandedWidth, limit) = GetMachinePanelWidths();
-            MachineColumn.MinWidth = machinesCollapsed ? MachineRailWidth : MachinePanelMinWidth;
+            MachineColumn.MinWidth = machinesCollapsed ? 0 : MachinePanelMinWidth;
             MachineColumn.MaxWidth = limit;
-            double width = machinesCollapsed ? MachineRailWidth : expandedWidth;
+            double width = machinesCollapsed ? 0 : expandedWidth;
             if (width != appliedMachineWidth)
             {
                 appliedMachineWidth = width;
@@ -181,7 +181,7 @@ public partial class MainWindow : Window
 
         double start = MachineColumn.ActualWidth;
         var (expandedWidth, _) = GetMachinePanelWidths();
-        double target = machinesCollapsed ? MachineRailWidth : expandedWidth;
+        double target = machinesCollapsed ? 0 : expandedWidth;
         if (!SystemParameters.ClientAreaAnimation || Math.Abs(target - start) < 1)
         {
             FinishMachinePanelTransition();
@@ -189,7 +189,8 @@ public partial class MainWindow : Window
         }
 
         var duration = TimeSpan.FromMilliseconds(220);
-        var transition = new DoubleAnimation(start, target, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
+        var easing = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var transition = new DoubleAnimation(start, target, duration) { EasingFunction = easing };
         machinePanelTransition = transition;
         transition.Completed += (_, _) =>
         {
@@ -203,9 +204,12 @@ public partial class MainWindow : Window
         MachineWorkspace.IsHitTestVisible = false;
         KeyboardNavigation.SetTabNavigation(MachineWorkspace, KeyboardNavigationMode.None);
         MachineSplitter.Visibility = Visibility.Collapsed;
-        MachineColumn.MinWidth = MachineRailWidth;
+        MachineColumn.MinWidth = 0;
         MachineColumn.Width = new GridLength(Math.Max(start, target));
         MachineColumn.BeginAnimation(ColumnDefinition.MaxWidthProperty, transition);
+        double dividerTarget = machinesCollapsed ? 0 : MachineDividerWidth;
+        MachineDividerColumn.BeginAnimation(ColumnDefinition.MaxWidthProperty,
+            new DoubleAnimation(MachineDividerColumn.ActualWidth, dividerTarget, duration) { EasingFunction = easing });
         MachineWorkspace.BeginAnimation(OpacityProperty, new DoubleAnimation(MachineWorkspace.Opacity, machinesCollapsed ? 0 : 1, duration));
     }
 
@@ -220,6 +224,8 @@ public partial class MainWindow : Window
         MachineWorkspace.IsHitTestVisible = true;
         KeyboardNavigation.SetTabNavigation(MachineWorkspace, KeyboardNavigationMode.Continue);
         MachineColumn.BeginAnimation(ColumnDefinition.MaxWidthProperty, null);
+        MachineDividerColumn.MaxWidth = machinesCollapsed ? 0 : MachineDividerWidth;
+        MachineDividerColumn.BeginAnimation(ColumnDefinition.MaxWidthProperty, null);
         appliedMachineWidth = double.NaN;
         UpdateTransferLayout();
     }

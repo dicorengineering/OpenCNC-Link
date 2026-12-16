@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.40 — 2026-12-15 — Experimental
+
+- Move the Machines toggle to the top toolbar. The sidebar and its divider slide out together, giving the transfer workspace the full width when the list is collapsed.
+
 ## 0.1.39 — 2026-12-15 — Experimental
 
 - Open and close the machine list using the three-line button beside **Machines**. The sidebar slides in and out when Windows animations are enabled. Reopening restores its width and the selected machine.
