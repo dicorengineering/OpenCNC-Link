@@ -30,7 +30,8 @@ public partial class DashboardViewModel
     [ObservableProperty] private bool canStopDripFeed;
 
     public bool DripFeedVisible => SelectedMachine?.Profile.UsesSerialFraming == true;
-    public bool BasicTransferVisible => BasicMode && SelectedTab != DripFeedTab;
+    public bool TransferActionsVisible => SelectedTab is ProgramTab or RemoteFilesTab;
+    public bool ReceiveVisible => SelectedTab == ProgramTab && SelectedMachine is { Profile.Connection: not ConnectionKind.Ftp };
 
     [RelayCommand]
     private void OpenDripFeed()
@@ -40,7 +41,8 @@ public partial class DashboardViewModel
 
     partial void OnSelectedTabChanged(int value)
     {
-        OnPropertyChanged(nameof(BasicTransferVisible));
+        OnPropertyChanged(nameof(TransferActionsVisible));
+        OnPropertyChanged(nameof(ReceiveVisible));
         RefreshSendCommands();
         if (value == DripFeedTab) RefreshDripFeed();
         if (value == SerialMonitorTab) RefreshSerialMonitor();

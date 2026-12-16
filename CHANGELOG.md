@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.38 — 2026-12-15 — Experimental
+
+- Keep **Send program** in view in Basic and Advanced mode. The transfer bar shows the target machine and program, with progress and **Cancel** during a transfer.
+- Keep the machine list, top toolbar, and notices in place when scrolling the transfer workspace. Compact tabs leave more editor space at narrow window widths.
+- Group **Open program**, **Edit program**, and **Pop out** above the quick editor. Use **Focus editor** for more room and **View** for file panes and editor colors.
+- Fit more entries in the CNC directory and provide a **Back to PC program** button from the read-only CNC preview. Show the **Remote files** tab for FTP profiles.
+
 ## 0.1.37 — 2026-12-14 — Experimental
 
 - **Send program** connects on demand and reports connection failures with the machine and endpoint. Resolved connection notices clear, and repeating the same blocked action briefly moves the error banner.

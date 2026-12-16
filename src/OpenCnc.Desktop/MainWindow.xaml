@@ -29,6 +29,22 @@
    <Setter Property="Padding" Value="10,6"/>
    <Setter Property="Margin" Value="0,0,6,0"/>
   </Style>
+  <Style x:Key="WorkspaceMenu" TargetType="ContextMenu">
+   <Style.Resources>
+    <Style TargetType="MenuItem"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
+   </Style.Resources>
+   <Setter Property="Placement" Value="Bottom"/>
+   <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+  </Style>
+  <Style x:Key="WorkspaceInset" TargetType="Border">
+   <Setter Property="Padding" Value="18,9"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=DashboardScroll}" Value="Visible">
+     <Setter Property="Padding" Value="18,9,32,9"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
   <Style x:Key="SearchPlaceholder" TargetType="TextBlock">
    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
    <Setter Property="VerticalAlignment" Value="Center"/>
@@ -97,22 +113,27 @@
  </Window.Resources>
  <Grid x:Name="WorkspaceRoot" Background="{DynamicResource Background}">
  <Grid x:Name="TransferWorkspace">
- <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
- <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,12">
- <Grid x:Name="DashboardLayout" Height="{Binding ViewportHeight, ElementName=DashboardScroll}" MinHeight="590" SizeChanged="OnLayoutSizeChanged">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-  <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <Border Style="{StaticResource WorkspaceInset}">
+  <StackPanel>
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Top"><Border Background="{DynamicResource Accent}" Width="36" Height="36" CornerRadius="7" Margin="0,0,11,0"><TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="22" Foreground="{DynamicResource AccentText}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="OpenCNC Link" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
     <Button Content="Connect all" Command="{Binding ConnectAllCommand}" ToolTip="Connect to the saved machines and check shared broker access"/>
-    <Button Content="Import profiles" Command="{Binding ImportProfilesCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-    <Button Content="Export profiles" Command="{Binding ExportProfilesCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
+    <Button Content="Profiles ▾" Click="ShowWorkspaceMenu" Tag="{Binding}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
+     <Button.ContextMenu>
+      <ContextMenu Style="{StaticResource WorkspaceMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+       <MenuItem Header="Import profiles…" Command="{Binding ImportProfilesCommand}"/>
+       <MenuItem Header="Export profiles…" Command="{Binding ExportProfilesCommand}"/>
+      </ContextMenu>
+     </Button.ContextMenu>
+    </Button>
     <Button Content="{Binding ModeSwitchLabel}" Command="{Binding ToggleModeCommand}"/>
     <Button Content="Light / dark" Command="{Binding ToggleThemeCommand}"/>
     <Button Content="Settings" Command="{Binding SettingsCommand}"/><Button Content="About" Command="{Binding AboutCommand}" Margin="0"/>
    </WrapPanel>
   </Grid>
-  <Border x:Name="NotificationBanner" Grid.Row="1" BorderThickness="1" CornerRadius="5" Padding="11,8" Margin="0,0,0,12">
+  <Border x:Name="NotificationBanner" BorderThickness="1" CornerRadius="5" Padding="11,8" Margin="0,8,0,0">
    <Border.RenderTransform><TranslateTransform x:Name="NotificationMotion"/></Border.RenderTransform>
    <Border.Style>
     <Style TargetType="Border">
@@ -133,7 +154,10 @@
     </TextBlock.Style>
    </TextBlock>
   </Border>
-  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition x:Name="MachineColumn" Width="228" MinWidth="164" MaxWidth="420"/><ColumnDefinition x:Name="MachineDividerColumn" Width="12"/><ColumnDefinition Width="*" MinWidth="440"/></Grid.ColumnDefinitions>
+  </StackPanel>
+ </Border>
+  <Grid x:Name="DashboardLayout" Grid.Row="1" Margin="18,0,0,10" SizeChanged="OnLayoutSizeChanged">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="MachineColumn" Width="228" MinWidth="164" MaxWidth="420"/><ColumnDefinition x:Name="MachineDividerColumn" Width="12"/><ColumnDefinition Width="*" MinWidth="440"/></Grid.ColumnDefinitions>
    <Grid x:Name="MachineWorkspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="{StaticResource MachineScrollGutter}"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -185,8 +209,11 @@
         <TextBlock TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
          <TextBlock.Style>
           <Style TargetType="TextBlock">
-           <Setter Property="Text" Value="{Binding Status}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-           <Style.Triggers><DataTrigger Binding="{Binding ShowInterruption}" Value="True"><Setter Property="Text" Value="Acknowledgment required"/><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger></Style.Triggers>
+           <Setter Property="Text" Value="{Binding Status}"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding IsConnected}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Connected}"/></DataTrigger>
+            <DataTrigger Binding="{Binding ShowInterruption}" Value="True"><Setter Property="Text" Value="Acknowledgment required"/><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
+           </Style.Triggers>
           </Style>
          </TextBlock.Style>
         </TextBlock>
@@ -214,7 +241,9 @@
     </StackPanel>
    </Grid>
    <GridSplitter x:Name="MachineSplitter" Grid.Column="1" Style="{StaticResource PaneDivider}" ResizeDirection="Columns" Cursor="SizeWE" AutomationProperties.Name="Resize machine list"/>
-   <Grid x:Name="TransferPane" Grid.Column="2" SizeChanged="OnLayoutSizeChanged"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <ScrollViewer x:Name="DashboardScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,18,0">
+   <Grid x:Name="TransferPane" Height="{Binding ViewportHeight, ElementName=DashboardScroll}" MinHeight="460" SizeChanged="OnLayoutSizeChanged">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border x:Name="TransferHeader" SizeChanged="OnLayoutSizeChanged" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="7" Padding="14,11" Margin="0,0,0,10">
      <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid>
@@ -225,7 +254,7 @@
         <TextBlock Text="{Binding SelectedMachine.Profile.ConnectionLabel}" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedMachine.Profile.ConnectionLabel}"/>
        </StackPanel>
        <WrapPanel x:Name="ConnectionActions" Grid.Column="1" VerticalAlignment="Center">
-        <Button Content="Connect" Command="{Binding ConnectCommand}" Foreground="{DynamicResource ConnectionActionText}" Background="{DynamicResource Connected}" FontWeight="SemiBold">
+        <Button Content="Connect" Command="{Binding ConnectCommand}" Foreground="{DynamicResource ConnectionActionText}" Background="{DynamicResource Connected}" FontWeight="SemiBold" Margin="0">
          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PaneAction}">
           <Setter Property="Visibility" Value="Collapsed"/>
           <Style.Triggers><DataTrigger Binding="{Binding SelectedMachine.IsConnected}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
@@ -283,40 +312,50 @@
       </Border>
      </Grid>
     </Border>
-    <UniformGrid x:Name="TransferStats" Columns="4" Grid.Row="1" Margin="0,0,0,6" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
+    <UniformGrid x:Name="TransferStats" Columns="4" Grid.Row="1" Margin="0,0,0,6">
+     <UniformGrid.Style>
+      <Style TargetType="UniformGrid">
+       <Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers><MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+         <Condition Binding="{Binding AdvancedMode}" Value="True"/>
+         <Condition Binding="{Binding HasTransferMetrics}" Value="True"/>
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Visibility" Value="Visible"/>
+       </MultiDataTrigger></Style.Triggers>
+      </Style>
+     </UniformGrid.Style>
      <StackPanel Margin="4,0,6,5"><TextBlock Text="Local transmission" Style="{StaticResource MutedText}"/><TextBlock Text="{Binding ByteSummary}" FontSize="15" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
      <StackPanel Margin="4,0,6,5"><TextBlock Text="Throughput" Style="{StaticResource MutedText}"/><TextBlock Text="{Binding RateSummary}" FontSize="15" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
      <StackPanel Margin="4,0,6,5"><TextBlock Text="Estimated serial backlog" Style="{StaticResource MutedText}"/><TextBlock Text="{Binding BacklogSummary}" FontSize="15" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
      <StackPanel Margin="4,0,6,5"><TextBlock Text="CNC acknowledgment" Style="{StaticResource MutedText}"/><TextBlock Text="Unavailable" FontSize="15" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
     </UniformGrid>
     <TabControl x:Name="WorkspaceTabs" Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
-     <TabItem Header="Program &amp; transfer"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="ProgramBodyRow" Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <Grid x:Name="ProgramToolbar" SizeChanged="OnLayoutSizeChanged" Margin="0,0,0,10">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-       <Border x:Name="ProgramLocation" Background="{DynamicResource Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,8,0" MinHeight="34">
-        <TextBlock Text="{Binding ProgramFileLabel}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="{Binding ProgramPath}"/>
-       </Border>
-       <WrapPanel x:Name="ProgramTools" Grid.Column="1" VerticalAlignment="Center">
-        <Button Content="Browse…" Command="{Binding ChooseProgramCommand}" Style="{StaticResource PaneAction}"/>
-        <Button Content="Open editor…" Click="OpenProgramEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
-                Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-        <Button Content="Open in pop-out" Click="OpenPopoutEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"/>
-        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}" Margin="0,0,6,0">
-         <Grid Margin="0,0,5,0">
-          <TextBox x:Name="JumpLine" Width="57" MaxLength="8" AutomationProperties.Name="Line number" ToolTip="Line number (Ctrl+G from the editor)" PreviewKeyDown="OnJumpLineKeyDown"/>
-          <TextBlock Text="Line">
-           <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=JumpLine}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-          </TextBlock>
-         </Grid>
-         <Button Content="Go to line" Click="JumpToLine" Style="{StaticResource PaneAction}" Margin="0"/>
+     <TabControl.ItemContainerStyle>
+      <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}"><Setter Property="Padding" Value="7,8"/></Style>
+     </TabControl.ItemContainerStyle>
+     <TabItem Header="Program &amp; transfer"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="ProgramBodyRow" Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel x:Name="ProgramToolbar" SizeChanged="OnLayoutSizeChanged" Margin="0,0,0,9">
+       <DockPanel Margin="0,0,0,7">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+         <Button Content="Open program…" Command="{Binding ChooseProgramCommand}" Style="{StaticResource PaneAction}" ToolTip="Open a PC program (Ctrl+O)"/>
+         <Button Content="Edit program" Click="OpenProgramEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
+                 ToolTip="Open the PC program in the full editor"/>
+         <Button Content="Pop out" Click="OpenPopoutEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
+                 Margin="0" ToolTip="Open the PC program in a separate editor window"/>
         </StackPanel>
-        <ComboBox x:Name="EditorZoom" Width="78" MinHeight="34" Margin="0,0,6,0" SelectionChanged="OnEditorZoomChanged" ToolTip="Editor text zoom" AutomationProperties.Name="Editor text zoom"/>
-        <Button Content="Colors…" Click="ShowEditorColors" Style="{StaticResource PaneAction}" ToolTip="Customize program syntax colors"/>
-        <Button x:Name="PreviewSpaceButton" Content="Expand preview" Click="TogglePreviewSpace" Style="{StaticResource PaneAction}"/>
-        <Button Content="Panels" Click="ShowPanelOptions" Style="{StaticResource PaneAction}" Margin="0" Tag="{Binding RelativeSource={RelativeSource AncestorType=local:MainWindow}}">
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Text="PC program" Foreground="{DynamicResource Muted}" FontSize="11"/>
+         <TextBlock Text="{Binding ProgramFileLabel}" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold" ToolTip="{Binding ProgramPath}"/>
+        </StackPanel>
+       </DockPanel>
+       <DockPanel LastChildFill="False">
+        <Button DockPanel.Dock="Right" Content="View ▾" Click="ShowWorkspaceMenu" Style="{StaticResource PaneAction}" Margin="0"
+                Tag="{Binding RelativeSource={RelativeSource AncestorType=local:MainWindow}}">
          <Button.ContextMenu>
-          <ContextMenu Placement="Bottom" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Text}">
+          <ContextMenu Style="{StaticResource WorkspaceMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+           <MenuItem Header="Editor colors…" Click="ShowEditorColors"/>
+           <Separator/>
            <MenuItem Header="PC files" IsCheckable="True" IsChecked="{Binding ShowPcFiles, Mode=TwoWay}" Foreground="{DynamicResource Text}">
             <MenuItem.Style>
              <Style TargetType="MenuItem">
@@ -333,8 +372,23 @@
           </ContextMenu>
          </Button.ContextMenu>
         </Button>
-       </WrapPanel>
-      </Grid>
+        <Button DockPanel.Dock="Right" x:Name="PreviewSpaceButton" Content="Focus editor" Click="TogglePreviewSpace" Style="{StaticResource PaneAction}"
+                ToolTip="Give the program editor more room"/>
+        <StackPanel Orientation="Horizontal">
+         <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasSelectedProgram}"
+                     Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}" Margin="0,0,9,0">
+          <Grid Margin="0,0,5,0">
+           <TextBox x:Name="JumpLine" Width="57" MaxLength="8" AutomationProperties.Name="Line number" ToolTip="Line number (Ctrl+G from the editor)" PreviewKeyDown="OnJumpLineKeyDown"/>
+           <TextBlock Text="Line">
+            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=JumpLine}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+           </TextBlock>
+          </Grid>
+          <Button Content="Go to line" Click="JumpToLine" Style="{StaticResource PaneAction}" Margin="0"/>
+         </StackPanel>
+         <ComboBox x:Name="EditorZoom" Width="74" MinHeight="34" SelectionChanged="OnEditorZoomChanged" ToolTip="Editor text zoom" AutomationProperties.Name="Editor text zoom"/>
+        </StackPanel>
+       </DockPanel>
+      </StackPanel>
       <Grid x:Name="CncWorkspace" Grid.Row="1" SizeChanged="OnLayoutSizeChanged">
        <Grid x:Name="NativeProgramBrowser">
         <Grid.RowDefinitions>
@@ -350,7 +404,10 @@
         <TextBox x:Name="CncFolderPath" Grid.Row="1" Text="{Binding CncFolder, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
                  AutomationProperties.Name="CNC folder" ToolTip="{Binding CncFolder}" Margin="0,0,0,7"/>
         <DataGrid x:Name="CncDirectory" Grid.Row="2" ItemsSource="{Binding CncEntries}" SelectedItem="{Binding SelectedCncEntry}" IsReadOnly="True" CanUserDeleteRows="False"
-                  MouseDoubleClick="CncEntryDoubleClick" AutomationProperties.Name="CNC program directory">
+                  MouseDoubleClick="CncEntryDoubleClick" AutomationProperties.Name="CNC program directory" RowHeight="28">
+         <DataGrid.Resources>
+          <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding" Value="8,5"/></Style>
+         </DataGrid.Resources>
          <DataGrid.Columns>
           <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource TableText}"/>
           <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="70" ElementStyle="{StaticResource TableText}"/>
@@ -373,15 +430,39 @@
         <ContentControl x:Name="PcLibraryPane" Content="{Binding}" ContentTemplate="{StaticResource PcProgramLibrary}"/>
         <GridSplitter x:Name="ProgramWorkspaceSplitter" Style="{StaticResource PaneDivider}" AutomationProperties.Name="Resize recent files and program editor"/>
         <Grid x:Name="ProgramEditorPane">
-        <local:GCodeEditor x:Name="ProgramPreview" Style="{StaticResource ProgramCodeEditor}"
+        <local:GCodeEditor x:Name="ProgramPreview"
                  ProgramText="{Binding ProgramText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding ProgramReadOnly}"
-                 Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}"
                  FontSize="{Binding EditorFontSize, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
-                 PreviewKeyDown="OnProgramKeyDown" AutomationProperties.Name="PC program quick editor"/>
+                 PreviewKeyDown="OnProgramKeyDown" AutomationProperties.Name="PC program quick editor">
+         <local:GCodeEditor.Style>
+          <Style TargetType="local:GCodeEditor" BasedOn="{StaticResource ProgramCodeEditor}">
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding HasSelectedProgram}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding ShowingPcProgram}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </local:GCodeEditor.Style>
+        </local:GCodeEditor>
+        <Border Background="{DynamicResource Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="16">
+         <Border.Style>
+          <Style TargetType="Border">
+           <Setter Property="Visibility" Value="Collapsed"/>
+           <Style.Triggers><MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+             <Condition Binding="{Binding ShowingPcProgram}" Value="True"/>
+             <Condition Binding="{Binding HasSelectedProgram}" Value="False"/>
+            </MultiDataTrigger.Conditions>
+            <Setter Property="Visibility" Value="Visible"/>
+           </MultiDataTrigger></Style.Triggers>
+          </Style>
+         </Border.Style>
+         <TextBlock VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
+                    Text="Open a PC program or drop a file here." Style="{StaticResource MutedText}"/>
+        </Border>
         <Grid Visibility="{Binding ShowingCncPreview, Converter={StaticResource ShowWhenTrue}}">
          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
          <DockPanel Margin="0,0,0,6">
-          <Button DockPanel.Dock="Right" Content="PC program" Click="ShowProgramEditor" Margin="8,0,0,0"/>
+          <Button DockPanel.Dock="Right" Content="Back to PC program" Click="ShowProgramEditor" Style="{StaticResource PaneAction}" Margin="8,0,0,0"/>
           <StackPanel VerticalAlignment="Center">
            <TextBlock Text="{Binding CncPreviewStatus}" TextWrapping="Wrap"/>
            <TextBlock Text="{Binding SelectedCncEntry.Comment}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedCncEntry.Comment}"/>
@@ -406,29 +487,6 @@
        <TextBlock Text="{Binding ProgramSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="11" MaxHeight="30"
                   TextTrimming="CharacterEllipsis" ToolTip="{Binding ProgramSummary}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
       </StackPanel>
-      <StackPanel Grid.Row="3">
-       <ProgressBar Value="{Binding SelectedMachine.Percent}" Maximum="100" Height="6" Margin="0,0,0,10" Visibility="{Binding SelectedMachine.HasActiveProgram, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
-       <WrapPanel Margin="0,8,0,0">
-        <Button x:Name="AdvancedSendButton" Content="Send program" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}" ToolTip="Ctrl+Enter" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-        <Button Content="Drip-feed…" Command="{Binding OpenDripFeedCommand}">
-         <Button.Style>
-          <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-           <Setter Property="Visibility" Value="Collapsed"/>
-           <Style.Triggers>
-            <MultiDataTrigger>
-             <MultiDataTrigger.Conditions><Condition Binding="{Binding AdvancedMode}" Value="True"/><Condition Binding="{Binding DripFeedVisible}" Value="True"/></MultiDataTrigger.Conditions>
-             <Setter Property="Visibility" Value="Visible"/>
-            </MultiDataTrigger>
-           </Style.Triggers>
-          </Style>
-         </Button.Style>
-        </Button>
-        <Button Content="Receive" Command="{Binding ReceiveCommand}"/>
-        <Button Content="Pause" Command="{Binding PauseCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-        <Button Content="Resume" Command="{Binding ResumeCommand}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-        <Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip="Esc — cannot recall already-buffered bytes" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-       </WrapPanel>
-      </StackPanel>
      </Grid></TabItem>
      <TabItem Header="Remote files" Visibility="{Binding RemoteFilesVisible, Converter={StaticResource ShowWhenTrue}}">
       <Grid>
@@ -446,7 +504,7 @@
         <Button Content="Make default" Command="{Binding SetFtpFolderDefaultCommand}"
                 ToolTip="Use this folder when opening this FTP machine."
                 Visibility="{Binding FtpFolderDefaultVisible, Converter={StaticResource ShowWhenTrue}}"/>
-        <Button Content="Upload selected program" Command="{Binding SendCommand}"/>
+        <Button Content="Open PC program…" Command="{Binding ChooseProgramCommand}"/>
         <Button Content="Download" Command="{Binding DownloadRemoteCommand}"/>
         <Button Content="Rename" Command="{Binding RenameRemoteCommand}"/>
         <Button Content="Delete…" Command="{Binding DeleteRemoteCommand}"/>
@@ -629,37 +687,67 @@
     </TabItem>
     </TabControl>
    </Grid>
+   </ScrollViewer>
   </Grid>
- </Grid>
- </ScrollViewer>
- <Border x:Name="BasicTransferBar" Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
-         BorderThickness="0,1,0,0" Visibility="{Binding BasicTransferVisible, Converter={StaticResource ShowWhenTrue}}">
-  <Border.Style>
-   <Style TargetType="Border">
-    <Setter Property="Padding" Value="18,9"/>
-    <Style.Triggers><DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=DashboardScroll}" Value="Visible"><Setter Property="Padding" Value="18,9,32,9"/></DataTrigger></Style.Triggers>
-   </Style>
-  </Border.Style>
-  <DockPanel>
-   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-    <Button Content="Choose program…" Command="{Binding ChooseProgramCommand}" MinHeight="42" VerticalAlignment="Center"/>
-    <Button Content="Edit program" Click="OpenProgramEditor" IsEnabled="{Binding CanEditProgram}" MinHeight="42" VerticalAlignment="Center"
-            ToolTip="{Binding ProgramEditorStatus}" ToolTipService.ShowOnDisabled="True"/>
-    <Button Content="Drip-feed…" Command="{Binding OpenDripFeedCommand}" MinHeight="42" VerticalAlignment="Center"
-            Visibility="{Binding DripFeedVisible, Converter={StaticResource ShowWhenTrue}}"/>
-    <Button x:Name="BasicCancelButton" Content="Cancel" Command="{Binding CancelCommand}" IsEnabled="{Binding SelectedMachine.Busy, FallbackValue=False}"
-            MinHeight="42" VerticalAlignment="Center" ToolTip="Cancel the active operation (Esc)"/>
-    <Button x:Name="BasicSendButton" Content="Send program" Style="{StaticResource PrimaryButton}"
-            Command="{Binding SendCommand}" FontSize="18" MinWidth="196" MinHeight="56" Padding="22,12"
-            ToolTip="Ctrl+Enter" Margin="0"/>
-   </StackPanel>
-   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-    <TextBlock Text="{Binding SelectedMachine.Profile.Name, StringFormat='Send to {0}', FallbackValue='Select a machine'}"
-               Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
-    <TextBlock Text="{Binding ProgramFileLabel}" ToolTip="{Binding ProgramPath}" FontSize="16" FontWeight="SemiBold"
-               TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
-   </StackPanel>
-  </DockPanel>
+ <Border x:Name="TransferBar" Grid.Row="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" Style="{StaticResource WorkspaceInset}"
+         BorderThickness="0,1,0,0" Visibility="{Binding TransferActionsVisible, Converter={StaticResource ShowWhenTrue}}">
+  <StackPanel>
+   <ProgressBar Value="{Binding SelectedMachine.Percent}" Maximum="100" Height="4" Margin="0,0,0,7"
+                Visibility="{Binding SelectedMachine.HasActiveProgram, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"
+                AutomationProperties.Name="Transfer progress"/>
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+       <DataTrigger Binding="{Binding SelectedMachine.Busy}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </Style.Triggers></Style></StackPanel.Style>
+      <Button Content="Receive" Command="{Binding ReceiveCommand}" MinHeight="36" Visibility="{Binding ReceiveVisible, Converter={StaticResource ShowWhenTrue}}"/>
+      <Button Content="Drip-feed…" Command="{Binding OpenDripFeedCommand}" MinHeight="36" Visibility="{Binding DripFeedVisible, Converter={StaticResource ShowWhenTrue}}"/>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel.Style>
+       <Style TargetType="StackPanel">
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Style.Triggers><MultiDataTrigger>
+         <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding AdvancedMode}" Value="True"/>
+          <Condition Binding="{Binding SelectedMachine.HasActiveProgram}" Value="True"/>
+          <Condition Binding="{Binding SelectedMachine.Profile.UsesSerialFraming}" Value="True"/>
+         </MultiDataTrigger.Conditions>
+         <Setter Property="Visibility" Value="Visible"/>
+        </MultiDataTrigger></Style.Triggers>
+       </Style>
+      </StackPanel.Style>
+      <Button Content="Pause" Command="{Binding PauseCommand}" MinHeight="36"/>
+      <Button Content="Resume" Command="{Binding ResumeCommand}" MinHeight="36"/>
+     </StackPanel>
+     <Button x:Name="CancelTransferButton" Content="Cancel" Command="{Binding CancelCommand}"
+             Visibility="{Binding SelectedMachine.Busy, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"
+             MinHeight="36" VerticalAlignment="Center" ToolTip="Cancel the active operation (Esc)"/>
+     <Button x:Name="SendProgramButton" Content="Send program" Style="{StaticResource PrimaryButton}"
+             Command="{Binding SendCommand}" FontSize="17" MinWidth="165" MinHeight="48" Padding="20,9" ToolTip="Send the open PC program (Ctrl+Enter)" Margin="0"/>
+    </StackPanel>
+    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+     <TextBlock Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedMachine.Profile.Name}">
+      <TextBlock.Style><Style TargetType="TextBlock">
+       <Setter Property="Text" Value="{Binding SelectedMachine.Profile.Name, StringFormat='Send to {0}', FallbackValue='Select a machine'}"/>
+       <Style.Triggers><DataTrigger Binding="{Binding SelectedMachine.HasActiveProgram}" Value="True">
+        <Setter Property="Text" Value="{Binding SelectedMachine.Profile.Name, StringFormat='Transfer on {0}'}"/>
+       </DataTrigger></Style.Triggers>
+      </Style></TextBlock.Style>
+     </TextBlock>
+     <TextBlock FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+      <TextBlock.Style><Style TargetType="TextBlock">
+       <Setter Property="Text" Value="{Binding ProgramFileLabel}"/>
+       <Style.Triggers><DataTrigger Binding="{Binding SelectedMachine.HasActiveProgram}" Value="True">
+        <Setter Property="Text" Value="{Binding SelectedMachine.CurrentProgram}"/>
+       </DataTrigger></Style.Triggers>
+      </Style></TextBlock.Style>
+     </TextBlock>
+    </StackPanel>
+   </DockPanel>
+  </StackPanel>
  </Border>
  </Grid>
  <Grid x:Name="EditorWorkspace" Visibility="Collapsed" Margin="8" PreviewKeyDown="OnEditorWorkspaceKeyDown">

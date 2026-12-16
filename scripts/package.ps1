@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '0.1.37',
+    [string]$Version = '0.1.38',
     [string]$NsisCompiler = '',
     [switch]$SkipTests,
     [string]$FocasRuntimeDirectory = ''

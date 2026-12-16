@@ -132,7 +132,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private bool monitorPayload;
     [ObservableProperty] private bool groupMachines = true;
     [ObservableProperty] private int selectedTab;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(BasicMode), nameof(BasicTransferVisible), nameof(RemoteFilesVisible), nameof(ComPassthroughVisible), nameof(SerialMonitorVisible), nameof(ModeSwitchLabel))] private bool advancedMode;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(BasicMode), nameof(ComPassthroughVisible), nameof(SerialMonitorVisible), nameof(ModeSwitchLabel))] private bool advancedMode;
+    [ObservableProperty] private bool hasTransferMetrics;
     [ObservableProperty] private bool connectAtLaunch = true;
     public bool BasicMode => !AdvancedMode;
     public bool CanEditProgram => !ProgramReadOnly;
@@ -172,7 +173,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         if (errorNotice?.Resolved?.Invoke() == true) Notification = "";
     }
     public string ModeSwitchLabel => AdvancedMode ? "Switch to Basic" : "Switch to Advanced";
-    public bool RemoteFilesVisible => AdvancedMode || SelectedMachine?.Profile.Connection == ConnectionKind.Ftp;
+    public bool RemoteFilesVisible => SelectedMachine?.Profile.Connection == ConnectionKind.Ftp;
     public bool ComPassthroughVisible => AdvancedMode && SelectedMachine?.Profile.Connection == ConnectionKind.WaveshareTcp;
     public string MachineCount => $"{Machines.Count} machines configured";
     private static string AppVersion => typeof(DashboardViewModel).Assembly.GetName().Version!.ToString(3);
@@ -218,12 +219,14 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         ResetCncBrowser();
         RefreshProgramEditor();
         OnPropertyChanged(nameof(RemoteFilesVisible));
+        OnPropertyChanged(nameof(ReceiveVisible));
         OnPropertyChanged(nameof(ComPassthroughVisible));
         OnPropertyChanged(nameof(DripFeedVisible));
         SerialSelectionChanged();
         KeepSelectedTabVisible();
         RefreshDiagnostics();
         RefreshDripFeed();
+        ShowMetrics(newValue?.LatestMetrics);
         if (newValue == null)
         {
             LibraryPath = "";
@@ -237,7 +240,6 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
                 _ = Guard(() => BrowseCncAsync(newValue, CncFolder));
         }
         LibraryPath = newValue.Profile.LibraryPath; RemoteDirectory = newValue.Profile.Ftp.RemoteDirectory; RemoteFiles.Clear(); SelectedRemote = null;
-        ShowMetrics(newValue.LatestMetrics);
         _ = Guard(ScanLibraryAsync);
     }
     private void OnSelectedMachinePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -391,6 +393,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             await ScanLibraryAsync();
         }
         OnPropertyChanged(nameof(RemoteFilesVisible));
+        OnPropertyChanged(nameof(ReceiveVisible));
         OnPropertyChanged(nameof(ComPassthroughVisible));
         OnPropertyChanged(nameof(DripFeedVisible));
         SerialSelectionChanged();
@@ -771,7 +774,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
                 ReportError(issue, machine, null, () => GetProgramTransferIssue(machine) == null);
             else Notification = profile.Program.TransformEnabled && !document.IsBinary
                 ? "This profile applies its configured transforms to the transfer copy."
-                : $"Program opened for {profile.Name}.";
+                : "";
         }
         finally
         {
@@ -852,6 +855,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         m.Percent = 0;
         m.CurrentProgram = filename;
         m.LatestMetrics = null;
+        if (SelectedMachine == m) ShowMetrics(null);
         pendingMetrics.TryRemove(m.Profile.Id, out _);
         var dripFeed = dnc ? new DripFeedRun(filename, startLine) : null;
         if (dripFeed != null) m.DripFeed = dripFeed;
@@ -1329,6 +1333,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     }
     private void ShowMetrics(TransferMetrics? metrics)
     {
+        HasTransferMetrics = metrics != null;
         double backlog = metrics?.EstimatedBufferedBytes ?? 0;
         ByteSummary = $"{metrics?.BytesHandedToTransport ?? 0:N0} B accepted locally";
         RateSummary = metrics == null ? "0 B/s" : $"{metrics.BytesPerSecond:N0} B/s average";

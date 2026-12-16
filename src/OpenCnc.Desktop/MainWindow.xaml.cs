@@ -35,7 +35,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent(); Width = Math.Min(Width, SystemParameters.WorkArea.Width - 30); Height = Math.Min(Height, SystemParameters.WorkArea.Height - 30); vm = new(); DataContext = vm;
         preferredMachineWidth = vm.ReadWorkspaceSize("machines", 0, 0, 420);
-        cncSplit = CreateSplit("cnc", CncWorkspace, CncWorkspaceSplitter, PcWorkspace, 0.52, 0.47, 350, 260, 224, 155);
+        cncSplit = CreateSplit("cnc", CncWorkspace, CncWorkspaceSplitter, PcWorkspace, 0.52, 0.53, 350, 260, 248, 155);
         programSplit = CreateSplit("program", PcWorkspace, ProgramWorkspaceSplitter, ProgramEditorPane, 0.32, 0.38, 166, 220, 136, 146);
         cncSplit.Arrange(false, false);
         programSplit.Arrange(true, false);
@@ -118,13 +118,14 @@ public partial class MainWindow : Window
     {
         if (programSplit == null || DashboardLayout.ActualWidth <= 0 || TransferPane.ActualWidth <= 0) return;
 
-        double availableWidth = DashboardLayout.ActualWidth;
-        MachineColumn.MinWidth = previewExpanded ? 0 : 164;
+        double availableWidth = DashboardLayout.ActualWidth - DashboardScroll.Padding.Right;
+        bool focusEditor = previewExpanded && vm.SelectedTab == DashboardViewModel.ProgramTab;
+        MachineColumn.MinWidth = focusEditor ? 0 : 164;
         MachineColumn.MaxWidth = Math.Clamp(availableWidth - 454, 164, 384);
-        MachineWorkspace.Visibility = MachineSplitter.Visibility = previewExpanded ? Visibility.Collapsed : Visibility.Visible;
-        MachineDividerColumn.Width = new GridLength(previewExpanded ? 0 : 12);
+        MachineWorkspace.Visibility = MachineSplitter.Visibility = focusEditor ? Visibility.Collapsed : Visibility.Visible;
+        MachineDividerColumn.Width = new GridLength(focusEditor ? 0 : 12);
         double requested = preferredMachineWidth > 0 ? preferredMachineWidth : availableWidth < 1040 ? 200 : 258;
-        double width = previewExpanded ? 0 : Math.Clamp(requested, MachineColumn.MinWidth, MachineColumn.MaxWidth);
+        double width = focusEditor ? 0 : Math.Clamp(requested, MachineColumn.MinWidth, MachineColumn.MaxWidth);
         if (!MachineSplitter.IsDragging && width != appliedMachineWidth)
         {
             appliedMachineWidth = width;
@@ -139,37 +140,30 @@ public partial class MainWindow : Window
         ConnectionActions.Margin = compactHeader ? new Thickness(0, 8, 0, 0) : new Thickness(0);
         TransferStats.Columns = TransferPane.ActualWidth < 640 ? 2 : 4;
 
-        bool compactTools = ProgramToolbar.ActualWidth < (vm.AdvancedMode ? 960 : 850);
-        Grid.SetColumnSpan(ProgramLocation, compactTools ? 2 : 1);
-        Grid.SetColumn(ProgramTools, compactTools ? 0 : 1);
-        Grid.SetColumnSpan(ProgramTools, compactTools ? 2 : 1);
-        Grid.SetRow(ProgramTools, compactTools ? 1 : 0);
-        ProgramLocation.Margin = compactTools ? new Thickness(0, 0, 0, 7) : new Thickness(0, 0, 8, 0);
-
-        bool native = vm.CncBrowserVisible && ShowCncFiles && !previewExpanded;
+        bool native = vm.CncBrowserVisible && ShowCncFiles && !focusEditor;
         bool nativeStacked = native && CncWorkspace.ActualWidth < 650;
-        bool showLibrary = ShowPcFiles && !native && !previewExpanded;
+        bool showLibrary = ShowPcFiles && !native && !focusEditor;
         NativeProgramBrowser.Visibility = native ? Visibility.Visible : Visibility.Collapsed;
         PcLibraryPane.Visibility = showLibrary ? Visibility.Visible : Visibility.Collapsed;
         cncSplit.Arrange(native, nativeStacked);
         programSplit.Arrange(showLibrary, showLibrary && PcWorkspace.ActualWidth < 405);
         CncPaneHeading.Text = vm.SelectedMachine?.Profile.Connection == OpenCnc.Core.ConnectionKind.MazakMatrixFolder ? "HD I/O folder" : "CNC files";
 
-        double minimum = 540;
+        double minimum = 460;
         if (vm.SelectedTab == DashboardViewModel.ProgramTab && CncWorkspace.IsVisible)
         {
             double pcHeight = programSplit.Stacked ? 304 : 177;
-            double paneHeight = nativeStacked ? pcHeight + 224 : native ? Math.Max(pcHeight, 222) : pcHeight;
-            double surroundingHeight = Math.Max(0, DashboardLayout.ActualHeight - ProgramBodyRow.ActualHeight);
+            double paneHeight = nativeStacked ? pcHeight + 258 : native ? Math.Max(pcHeight, 242) : pcHeight;
+            double surroundingHeight = Math.Max(0, TransferPane.ActualHeight - ProgramBodyRow.ActualHeight);
             minimum = Math.Max(minimum, Math.Ceiling(surroundingHeight + paneHeight));
         }
-        if (Math.Abs(DashboardLayout.MinHeight - minimum) > 1) DashboardLayout.MinHeight = minimum;
+        if (Math.Abs(TransferPane.MinHeight - minimum) > 1) TransferPane.MinHeight = minimum;
     }
 
     private void TogglePreviewSpace(object sender, RoutedEventArgs e)
     {
         previewExpanded = !previewExpanded;
-        PreviewSpaceButton.Content = previewExpanded ? "Restore panels" : "Expand preview";
+        PreviewSpaceButton.Content = previewExpanded ? "Restore layout" : "Focus editor";
         UpdateTransferLayout();
     }
 
@@ -181,7 +175,7 @@ public partial class MainWindow : Window
         window.UpdateTransferLayout();
     }
 
-    private void ShowPanelOptions(object sender, RoutedEventArgs e)
+    private void ShowWorkspaceMenu(object sender, RoutedEventArgs e)
     {
         if (sender is Button { ContextMenu: { } menu } button)
         {
