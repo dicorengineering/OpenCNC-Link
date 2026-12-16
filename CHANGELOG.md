@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.39 — 2026-12-15 — Experimental
+
+- Open and close the machine list using the three-line button beside **Machines**. The sidebar slides in and out when Windows animations are enabled. Reopening restores its width and the selected machine.
+- Keep PC files and CNC directory browsing available while the machine list is collapsed.
+
 ## 0.1.38 — 2026-12-15 — Experimental
 
 - Keep **Send program** in view in Basic and Advanced mode. The transfer bar shows the target machine and program, with progress and **Cancel** during a transfer.

@@ -2,7 +2,7 @@
 
 An open-source Windows desktop application for native TCP-to-RS232, physical serial, program transfer, experimental DNC, and FTP/FTPS. No virtual COM driver, Vircom, or SerialLoom is needed for the direct TCP workflow.
 
-**Version 0.1.38 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
+**Version 0.1.39 — experimental. Tested with simulators. Physical CNC controls and converter firmware still require validation.**
 
 > **AI-GENERATED SOFTWARE — NOT INDEPENDENTLY AUDITED**
 >
@@ -12,10 +12,10 @@ An open-source Windows desktop application for native TCP-to-RS232, physical ser
 
 ## Windows downloads
 
-* [Standalone Windows x64 (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.38/OpenCncLink-0.1.38-Portable.exe)
-* [Windows installer (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.38/OpenCncLink-0.1.38-Setup.exe)
-* [Portable Windows x64 (.zip)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.38/OpenCncLink-0.1.38-win-x64.zip)
-* [Release notes and SHA-256 checksums](https://github.com/dicorengineering/OpenCNC-Link/releases/tag/v0.1.38)
+* [Standalone Windows x64 (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.39/OpenCncLink-0.1.39-Portable.exe)
+* [Windows installer (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.39/OpenCncLink-0.1.39-Setup.exe)
+* [Portable Windows x64 (.zip)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.39/OpenCncLink-0.1.39-win-x64.zip)
+* [Release notes and SHA-256 checksums](https://github.com/dicorengineering/OpenCNC-Link/releases/tag/v0.1.39)
 
 Open the standalone EXE directly. It caches its bundled files on first launch. For a portable folder, extract the entire ZIP and run `OpenCnc.Desktop.exe`. The ZIP also includes `OpenCnc.Broker.exe` and `OpenCnc.Simulator.exe` with their shared runtime files.
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -20,7 +21,10 @@ public partial class MainWindow : Window
     private ProgramEditorWindow? programEditor;
     private readonly NotepadPlusPlusEditor notepadPlusPlus = new();
     private bool editorBridgeBusy;
-    private bool previewExpanded;
+    private const double MachinePanelMinWidth = 164;
+    private const double MachineRailWidth = 34;
+    private bool machinesCollapsed;
+    private DoubleAnimation? machinePanelTransition;
     private double preferredMachineWidth;
     private double appliedMachineWidth = double.NaN;
     private static readonly int[] ZoomLevels = [85, 100, 115, 130, 150, 175];
@@ -109,6 +113,7 @@ public partial class MainWindow : Window
 
     private void SaveMachineWidth()
     {
+        if (machinesCollapsed || machinePanelTransition != null) return;
         preferredMachineWidth = MachineColumn.ActualWidth;
         appliedMachineWidth = preferredMachineWidth;
         vm.SaveWorkspaceSize("machines", preferredMachineWidth);
@@ -118,18 +123,17 @@ public partial class MainWindow : Window
     {
         if (programSplit == null || DashboardLayout.ActualWidth <= 0 || TransferPane.ActualWidth <= 0) return;
 
-        double availableWidth = DashboardLayout.ActualWidth - DashboardScroll.Padding.Right;
-        bool focusEditor = previewExpanded && vm.SelectedTab == DashboardViewModel.ProgramTab;
-        MachineColumn.MinWidth = focusEditor ? 0 : 164;
-        MachineColumn.MaxWidth = Math.Clamp(availableWidth - 454, 164, 384);
-        MachineWorkspace.Visibility = MachineSplitter.Visibility = focusEditor ? Visibility.Collapsed : Visibility.Visible;
-        MachineDividerColumn.Width = new GridLength(focusEditor ? 0 : 12);
-        double requested = preferredMachineWidth > 0 ? preferredMachineWidth : availableWidth < 1040 ? 200 : 258;
-        double width = focusEditor ? 0 : Math.Clamp(requested, MachineColumn.MinWidth, MachineColumn.MaxWidth);
-        if (!MachineSplitter.IsDragging && width != appliedMachineWidth)
+        if (machinePanelTransition == null && !MachineSplitter.IsDragging)
         {
-            appliedMachineWidth = width;
-            MachineColumn.Width = new GridLength(width);
+            var (expandedWidth, limit) = GetMachinePanelWidths();
+            MachineColumn.MinWidth = machinesCollapsed ? MachineRailWidth : MachinePanelMinWidth;
+            MachineColumn.MaxWidth = limit;
+            double width = machinesCollapsed ? MachineRailWidth : expandedWidth;
+            if (width != appliedMachineWidth)
+            {
+                appliedMachineWidth = width;
+                MachineColumn.Width = new GridLength(width);
+            }
         }
 
         bool compactHeader = TransferHeader.ActualWidth < (vm.AdvancedMode ? 545 : 420);
@@ -140,9 +144,9 @@ public partial class MainWindow : Window
         ConnectionActions.Margin = compactHeader ? new Thickness(0, 8, 0, 0) : new Thickness(0);
         TransferStats.Columns = TransferPane.ActualWidth < 640 ? 2 : 4;
 
-        bool native = vm.CncBrowserVisible && ShowCncFiles && !focusEditor;
+        bool native = vm.CncBrowserVisible && ShowCncFiles;
         bool nativeStacked = native && CncWorkspace.ActualWidth < 650;
-        bool showLibrary = ShowPcFiles && !native && !focusEditor;
+        bool showLibrary = ShowPcFiles && !native;
         NativeProgramBrowser.Visibility = native ? Visibility.Visible : Visibility.Collapsed;
         PcLibraryPane.Visibility = showLibrary ? Visibility.Visible : Visibility.Collapsed;
         cncSplit.Arrange(native, nativeStacked);
@@ -160,10 +164,63 @@ public partial class MainWindow : Window
         if (Math.Abs(TransferPane.MinHeight - minimum) > 1) TransferPane.MinHeight = minimum;
     }
 
-    private void TogglePreviewSpace(object sender, RoutedEventArgs e)
+    private (double Expanded, double Limit) GetMachinePanelWidths()
     {
-        previewExpanded = !previewExpanded;
-        PreviewSpaceButton.Content = previewExpanded ? "Restore layout" : "Focus editor";
+        double availableWidth = DashboardLayout.ActualWidth - DashboardScroll.Padding.Right;
+        double limit = Math.Clamp(availableWidth - 454, MachinePanelMinWidth, 384);
+        double requested = preferredMachineWidth > 0 ? preferredMachineWidth : availableWidth < 1040 ? 200 : 258;
+        return (Math.Clamp(requested, MachinePanelMinWidth, limit), limit);
+    }
+
+    private void ToggleMachinePanel(object sender, RoutedEventArgs e)
+    {
+        machinesCollapsed = !machinesCollapsed;
+        string action = machinesCollapsed ? "Show machine list" : "Hide machine list";
+        MachinePanelButton.ToolTip = action;
+        AutomationProperties.SetName(MachinePanelButton, action);
+
+        double start = MachineColumn.ActualWidth;
+        var (expandedWidth, _) = GetMachinePanelWidths();
+        double target = machinesCollapsed ? MachineRailWidth : expandedWidth;
+        if (!SystemParameters.ClientAreaAnimation || Math.Abs(target - start) < 1)
+        {
+            FinishMachinePanelTransition();
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(220);
+        var transition = new DoubleAnimation(start, target, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
+        machinePanelTransition = transition;
+        transition.Completed += (_, _) =>
+        {
+            if (machinePanelTransition == transition) FinishMachinePanelTransition();
+        };
+
+        // Keep the list at its open width while the surrounding column clips the reveal.
+        MachineWorkspace.Width = Math.Max(start, expandedWidth);
+        MachineWorkspace.HorizontalAlignment = HorizontalAlignment.Left;
+        MachineWorkspace.Visibility = Visibility.Visible;
+        MachineWorkspace.IsHitTestVisible = false;
+        KeyboardNavigation.SetTabNavigation(MachineWorkspace, KeyboardNavigationMode.None);
+        MachineSplitter.Visibility = Visibility.Collapsed;
+        MachineColumn.MinWidth = MachineRailWidth;
+        MachineColumn.Width = new GridLength(Math.Max(start, target));
+        MachineColumn.BeginAnimation(ColumnDefinition.MaxWidthProperty, transition);
+        MachineWorkspace.BeginAnimation(OpacityProperty, new DoubleAnimation(MachineWorkspace.Opacity, machinesCollapsed ? 0 : 1, duration));
+    }
+
+    private void FinishMachinePanelTransition()
+    {
+        machinePanelTransition = null;
+        MachineWorkspace.Visibility = MachineSplitter.Visibility = machinesCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        MachineWorkspace.Opacity = machinesCollapsed ? 0 : 1;
+        MachineWorkspace.BeginAnimation(OpacityProperty, null);
+        MachineWorkspace.Width = double.NaN;
+        MachineWorkspace.HorizontalAlignment = HorizontalAlignment.Stretch;
+        MachineWorkspace.IsHitTestVisible = true;
+        KeyboardNavigation.SetTabNavigation(MachineWorkspace, KeyboardNavigationMode.Continue);
+        MachineColumn.BeginAnimation(ColumnDefinition.MaxWidthProperty, null);
+        appliedMachineWidth = double.NaN;
         UpdateTransferLayout();
     }
 

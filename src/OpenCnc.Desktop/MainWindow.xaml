@@ -157,16 +157,25 @@
   </StackPanel>
  </Border>
   <Grid x:Name="DashboardLayout" Grid.Row="1" Margin="18,0,0,10" SizeChanged="OnLayoutSizeChanged">
-   <Grid.ColumnDefinitions><ColumnDefinition x:Name="MachineColumn" Width="228" MinWidth="164" MaxWidth="420"/><ColumnDefinition x:Name="MachineDividerColumn" Width="12"/><ColumnDefinition Width="*" MinWidth="440"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="MachineColumn" Width="228" MinWidth="164" MaxWidth="420"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="440"/></Grid.ColumnDefinitions>
+   <Grid ClipToBounds="True">
+   <Button x:Name="MachinePanelButton" Click="ToggleMachinePanel" Width="34" Height="34" Padding="0" Margin="0" Panel.ZIndex="1"
+           HorizontalAlignment="Left" VerticalAlignment="Top" ToolTip="Hide machine list" AutomationProperties.Name="Hide machine list">
+    <Path Data="M1,1 H15 M1,6 H15 M1,11 H15" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+   </Button>
    <Grid x:Name="MachineWorkspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="{StaticResource MachineScrollGutter}"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel Margin="0,0,0,8">
-     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="+ Add" Style="{StaticResource PrimaryButton}" Command="{Binding AddMachineCommand}" VerticalAlignment="Center" Padding="10,6" Margin="0"/>
+     <Grid Height="34" Margin="44,0,0,0">
       <TextBlock Text="Machines" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </Grid>
+     <DockPanel Margin="0,5,0,0">
+      <Button DockPanel.Dock="Right" Content="+ Add" Style="{StaticResource PrimaryButton}" Command="{Binding AddMachineCommand}" MinHeight="29" Padding="9,4" Margin="7,0,0,0"/>
+      <TextBlock Text="{Binding MachineCount}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 ToolTip="{Binding MachineCount}"/>
      </DockPanel>
-     <TextBlock Text="{Binding MachineCount}" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
     </StackPanel>
     <Grid Grid.Row="1" Margin="0,0,0,4">
      <TextBox x:Name="MachineSearchBox" Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search machines"/>
@@ -239,6 +248,7 @@
      </Grid>
      <Button Content="Add simulator profile" Command="{Binding AddSimulatorCommand}" Margin="0,8,0,0" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
     </StackPanel>
+   </Grid>
    </Grid>
    <GridSplitter x:Name="MachineSplitter" Grid.Column="1" Style="{StaticResource PaneDivider}" ResizeDirection="Columns" Cursor="SizeWE" AutomationProperties.Name="Resize machine list"/>
    <ScrollViewer x:Name="DashboardScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,18,0">
@@ -372,8 +382,6 @@
           </ContextMenu>
          </Button.ContextMenu>
         </Button>
-        <Button DockPanel.Dock="Right" x:Name="PreviewSpaceButton" Content="Focus editor" Click="TogglePreviewSpace" Style="{StaticResource PaneAction}"
-                ToolTip="Give the program editor more room"/>
         <StackPanel Orientation="Horizontal">
          <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasSelectedProgram}"
                      Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}" Margin="0,0,9,0">

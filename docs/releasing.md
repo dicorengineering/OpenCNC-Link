@@ -2,6 +2,8 @@
 
 Versions follow semantic versioning. 0.1.x is experimental and may evolve interfaces. Do not describe simulation-tested builds as certified, audited or production-safe.
 
+Publish a new patch release for each completed project change unless a different version is requested. Update the version, changelog, and download links. Commit the release source before packaging so the binaries identify the tagged commit. Publish the verified downloads as an experimental prerelease and push the source and documentation to `main` on `dicorengineering/OpenCNC-Link`.
+
 1. Build/test with `scripts/build.ps1` on Windows and .NET 10. Install `pyftpdlib==2.1.0` for mandatory local FTP tests.
 2. Review dependency lock files, run `dotnet list OpenCncLink.sln package --vulnerable --include-transitive`, regenerate `THIRD-PARTY-NOTICES.md` with `python scripts/license_inventory.py`, and retain upstream license/notice files. The generator assumes the script-managed `.tools/nuget` package cache.
 3. Install NSIS 3.11 or later from upstream, or use the pinned NSIS-Tool 3.13.0 NuGet compiler package (an independent packaging of upstream binaries). Its license is copied into `licenses/NSIS/COPYING`. The project uses zlib compression, not LZMA.
