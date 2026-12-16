@@ -202,4 +202,6 @@ $windowsVersion = ($Version -split '-', 2)[0] + '.0'
 $nsisOptions = if ($focasSource) { @('/DBUNDLED_FOCAS') } else { @() }
 & $NsisCompiler /WX @nsisOptions "/DVERSION=$Version" "/DWINDOWS_VERSION=$windowsVersion" "/DPAYLOAD=$output" "/DUNINSTALL_MANIFEST=$manifest" "/DUPGRADE_TOOLS_MANIFEST=$legacyManifest" "/DOUTPUT=$setup" "packaging/OpenCncLink.nsi"
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-Get-FileHash -LiteralPath $setup,$zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($_.Path))" } | Set-Content -LiteralPath (Join-Path $artifactDirectory 'SHA256SUMS.txt')
+$portableExe = Join-Path $artifactDirectory "$packageName-Portable.exe"
+& "$PSScriptRoot/package-portable-exe.ps1" -Version $Version -PortableZip $zip -NsisCompiler $NsisCompiler -Output $portableExe
+Get-FileHash -LiteralPath $setup,$zip,$portableExe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($_.Path))" } | Set-Content -LiteralPath (Join-Path $artifactDirectory 'SHA256SUMS.txt')

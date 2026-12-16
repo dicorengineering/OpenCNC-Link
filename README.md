@@ -12,11 +12,12 @@ An open-source Windows desktop application for native TCP-to-RS232, physical ser
 
 ## Windows downloads
 
+* [Standalone Windows x64 (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.37/OpenCncLink-0.1.37-Portable.exe)
 * [Windows installer (.exe)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.37/OpenCncLink-0.1.37-Setup.exe)
 * [Portable Windows x64 (.zip)](https://github.com/dicorengineering/OpenCNC-Link/releases/download/v0.1.37/OpenCncLink-0.1.37-win-x64.zip)
 * [Release notes and SHA-256 checksums](https://github.com/dicorengineering/OpenCNC-Link/releases/tag/v0.1.37)
 
-For portable use, extract the entire ZIP and run `OpenCnc.Desktop.exe`. The ZIP also includes `OpenCnc.Broker.exe` and `OpenCnc.Simulator.exe` with their shared runtime files.
+Open the standalone EXE directly. It caches its bundled files on first launch. For a portable folder, extract the entire ZIP and run `OpenCnc.Desktop.exe`. The ZIP also includes `OpenCnc.Broker.exe` and `OpenCnc.Simulator.exe` with their shared runtime files.
 
 ## What works
 
