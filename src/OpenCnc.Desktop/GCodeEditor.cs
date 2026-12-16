@@ -117,6 +117,18 @@ public sealed class GCodeEditor : TextEditor
     private sealed class EditorGutter : LineNumberMargin
     {
         internal Brush? Fill { get; set; }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            var size = base.MeasureOverride(availableSize);
+            // Keep code aligned between files, with room to grow beyond five digits.
+            double fiveDigits = new FormattedText("99999", System.Globalization.CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight, new Typeface(TextBlock.GetFontFamily(this), FontStyles.Normal,
+                    FontWeights.Normal, FontStretches.Normal), TextBlock.GetFontSize(this), Brushes.Black,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
+            return new Size(Math.Max(size.Width, Math.Ceiling(fiveDigits)), size.Height);
+        }
+
         protected override void OnRender(DrawingContext drawingContext)
         {
             if (Fill != null) drawingContext.DrawRectangle(Fill, null, new Rect(RenderSize));

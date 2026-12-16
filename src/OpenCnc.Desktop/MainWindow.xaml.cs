@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/OpenCncLink.ico"));
         NativeWindowFrame.Configure(this);
         SourceInitialized += (_, _) => notepadPlusPlus.AttachToWindow(this);
+        vm.ProgramSaved += notepadPlusPlus.SourceSaved;
         notepadPlusPlus.DraftChanged += ReceiveEditorDraft;
         notepadPlusPlus.AcceptFailed += EditorAcceptFailed;
         notepadPlusPlus.ColorsRequested += () => { Activate(); ShowEditorColors(); };
@@ -141,11 +142,13 @@ public partial class MainWindow : Window
         WorkspaceTabs.Tag = TransferPane.ActualWidth < 660 ? "Compact" : null;
         TransferStats.Columns = TransferPane.ActualWidth < 640 ? 2 : 4;
         // Keep a place for the filename even when the tools need a second row.
-        double oneLineWidth = vm.ShowingCncPreview ? 640 : vm.HasSelectedProgram ? 860 : 460;
+        double oneLineWidth = vm.ShowingCncPreview ? 640 : vm.HasSelectedProgram ? 930 : 460;
         bool wrap = ProgramToolbar.ActualWidth < oneLineWidth;
         Grid.SetColumnSpan(ProgramHeading, wrap ? 2 : 1);
         Grid.SetColumn(ProgramActions, wrap ? 0 : 1);
-        Grid.SetColumnSpan(ProgramActions, wrap ? 3 : 1);
+        // The line and zoom controls can widen the last column above View.
+        // Give the left-aligned actions the full row so that column cannot clip the editor button.
+        Grid.SetColumnSpan(ProgramActions, wrap ? 4 : 1);
         Grid.SetRow(ProgramActions, wrap ? 1 : 0);
         Grid.SetColumnSpan(ProgramTools, wrap ? 2 : 1);
         ProgramTools.Margin = wrap ? new Thickness(0) : new Thickness(9, 0, 6, 0);
@@ -407,16 +410,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string? ReadTransferCopy(NotepadPlusPlusEditor.Session session)
+    private static string ReadTransferCopy(NotepadPlusPlusEditor.Session session)
     {
-        if (session.Machine.Document is not { } document || document.Inspection.Sha256 != session.Program.Inspection.Sha256
-            || !document.Path.Equals(session.Program.Path, StringComparison.OrdinalIgnoreCase)) return null;
-        return session.Machine.DraftText ?? document.Text;
+        if (session.Machine.Edits.TryGetValue(session.Program.Path, out var edit) &&
+            edit.Source.Inspection.Sha256 == session.Program.Inspection.Sha256) return edit.Text;
+        // A quick save updates the session's source even if the operator then selects another file.
+        return session.Program.Text;
     }
 
-    private static bool TransferCopyChanged(NotepadPlusPlusEditor.Session session, string savedDraft) =>
-        ReadTransferCopy(session) is { } text && !NotepadPlusPlusEditor.SameText(text, session.TransferText)
-            && !NotepadPlusPlusEditor.SameText(text, savedDraft);
+    private static bool TransferCopyChanged(NotepadPlusPlusEditor.Session session, string savedDraft)
+    {
+        string text = ReadTransferCopy(session);
+        return !NotepadPlusPlusEditor.SameText(text, session.TransferText) && !NotepadPlusPlusEditor.SameText(text, savedDraft);
+    }
 
     private bool ConfirmEditorReplacement() => ThemedMessageDialog.Confirm(editorPopout ?? this, "Replace quick edits?",
         "The transfer copy has changes made in the quick editor. Replace it with the Notepad++ draft?", warning: true);
@@ -475,6 +481,11 @@ public partial class MainWindow : Window
     private async void OnProgramKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (e.Key == Key.S)
+        {
+            e.Handled = true;
+            if (vm.SaveFileCommand.CanExecute(null)) await vm.SaveFileCommand.ExecuteAsync(null);
+        }
         if (e.Key == Key.G)
         {
             JumpLine.Focus();
@@ -505,12 +516,22 @@ public partial class MainWindow : Window
         if (closeReady) return;
         e.Cancel = true;
         if (closing || editorBridgeBusy) return;
-        if (EditorWorkspace.IsVisible && editorPopout == null) { BackToTransfer(); return; }
+        if (editorAcceptPending || vm.Machines.Any(m => m.SavingProgram != null)) return;
         closing = true;
         if (vm.Machines.Any(m => m.Busy) && !ThemedMessageDialog.Confirm(this, "Close OpenCNC Link",
                 "Close and cancel active operations? Buffered data cannot be recalled, and machine motion may continue.", warning: true))
         {
             closing = false;
+            return;
+        }
+        try
+        {
+            if (!await ConfirmEditorCloseAsync()) { closing = false; return; }
+        }
+        catch (Exception ex)
+        {
+            closing = false;
+            ThemedMessageDialog.ShowNotice(this, "OpenCNC Link is still open", ex.Message, warning: true);
             return;
         }
         programEditor?.Close();

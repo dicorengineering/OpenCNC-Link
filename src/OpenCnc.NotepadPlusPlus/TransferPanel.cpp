@@ -17,6 +17,9 @@ namespace
     constexpr ULONG_PTR draftWrongTab = 0x4F430105;
     constexpr ULONG_PTR draftSaveFailed = 0x4F430106;
     constexpr ULONG_PTR transferEdited = 0x4F430107;
+    constexpr ULONG_PTR draftState = 0x4F430108;
+    constexpr ULONG_PTR saveLinkedDraft = 0x4F430109;
+    constexpr ULONG_PTR discardLinkedDraft = 0x4F43010A;
     constexpr UINT refreshHighlighting = WM_APP + 1;
     enum class Command { Accept = 1, Menu, Theme };
     NppData npp{};
@@ -66,18 +69,22 @@ namespace
         if (NotifyWorkspace(colorsRequested)) SetForegroundWindow(receiver);
     }
 
+    bool SaveCurrentDraft(HWND editor)
+    {
+        if (!SendMessageW(editor, SCI_GETMODIFY, 0, 0)) return true;
+        accepting = true;
+        const bool saved = SendMessageW(npp._nppHandle, NPPM_SAVECURRENTFILE, 0, 0) != 0;
+        accepting = false;
+        return saved && !SendMessageW(editor, SCI_GETMODIFY, 0, 0)
+            && IsDraft(SendMessageW(npp._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+    }
+
     void AcceptDraft()
     {
         const auto current = SendMessageW(npp._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0);
         const HWND editor = CurrentEditor();
         if (!IsDraft(current) || !editor) { NotifyWorkspace(draftWrongTab); return; }
-        if (SendMessageW(editor, SCI_GETMODIFY, 0, 0))
-        {
-            accepting = true;
-            const bool saved = SendMessageW(npp._nppHandle, NPPM_SAVECURRENTFILE, 0, 0) != 0;
-            accepting = false;
-            if (!saved) { NotifyWorkspace(draftSaveFailed); return; }
-        }
+        if (!SaveCurrentDraft(editor)) { NotifyWorkspace(draftSaveFailed); return; }
         const LRESULT result = NotifyWorkspace(draftAccepted);
         if (result != 0) SetForegroundWindow(receiver);
     }
@@ -208,7 +215,22 @@ namespace
     LRESULT CALLBACK ReceiveCommand(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         if (message == WM_COPYDATA && reinterpret_cast<HWND>(wParam) == receiver && lParam)
-            return UpdateDraft(*reinterpret_cast<const COPYDATASTRUCT*>(lParam));
+        {
+            const auto& data = *reinterpret_cast<const COPYDATASTRUCT*>(lParam);
+            if (data.dwData == transferEdited) return UpdateDraft(data);
+            if (data.cbData != sizeof(token) || !data.lpData || memcmp(data.lpData, token, sizeof(token))) return 0;
+            const HWND editor = CurrentEditor();
+            if (!editor || !IsDraft(SendMessageW(npp._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0))) return 0;
+            if (data.dwData == draftState) return SendMessageW(editor, SCI_GETMODIFY, 0, 0) ? 2 : 1;
+            if (data.dwData == saveLinkedDraft) return SaveCurrentDraft(editor);
+            if (data.dwData == discardLinkedDraft)
+            {
+                // Only the linked tab has already been covered by the application's discard prompt.
+                SendMessageW(editor, SCI_SETSAVEPOINT, 0, 0);
+                return 1;
+            }
+            return 0;
+        }
         if (paletteMessage && message == paletteMessage) { UpdateHighlighting(true); return 0; }
         if (commandMessage && message == commandMessage)
         {

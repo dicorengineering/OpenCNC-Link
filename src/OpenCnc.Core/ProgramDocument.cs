@@ -3,7 +3,7 @@ using System.Text;
 
 namespace OpenCnc.Core;
 
-/// <summary>Holds a verified, bounded editing view. The source file is never written.</summary>
+/// <summary>Holds a verified, bounded editing view. Only SaveEditsAsync replaces the source.</summary>
 public sealed class ProgramDocument
 {
     public const int MaxEditableBytes = 2 * 1024 * 1024;
@@ -45,9 +45,12 @@ public sealed class ProgramDocument
         return null;
     }
 
-    public static async Task<ProgramDocument> OpenAsync(string path, MachineProfile profile, CancellationToken token = default)
+    public static Task<ProgramDocument> OpenAsync(string path, MachineProfile profile, CancellationToken token = default) =>
+        ReadAsync(path, path, profile, token);
+
+    private static async Task<ProgramDocument> ReadAsync(string path, string inputPath, MachineProfile profile, CancellationToken token)
     {
-        var inspection = await ProgramFiles.InspectSourceAsync(path, profile, token);
+        var inspection = await ProgramFiles.InspectSourceAsync(inputPath, profile, token);
         if (inspection.GZeroSourcePreview is { } source)
         {
             string status = inspection.Length > 32768 ? "G-ZERO Lathe source preview shows the first 256 records." : "G-ZERO Lathe source preview.";
@@ -63,7 +66,7 @@ public sealed class ProgramDocument
                 : ReadOnly("Preview shows the first 32 KiB. Programs over 2 MiB open read-only.");
 
         var bytes = new byte[(int)inspection.Length];
-        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
+        await using var input = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
         await input.ReadExactlyAsync(bytes, token);
         if (input.ReadByte() != -1 || Convert.ToHexString(SHA256.HashData(bytes)) != inspection.Sha256)
             throw new IOException("The program changed while opening. Open it again.");
@@ -111,6 +114,49 @@ public sealed class ProgramDocument
     }
 
     public bool HasEdits(string text) => encoding != null && NormalizeNewlines(text) != Text;
+
+    public async Task<ProgramDocument> SaveEditsAsync(string text, MachineProfile profile, CancellationToken token = default)
+    {
+        if (encoding == null) throw new InvalidOperationException(ReadOnlyReason ?? "This program is read-only.");
+        token.ThrowIfCancellationRequested();
+        if (EncodeEdits(text) is not { } body) return this;
+        if (body.Length + sourceOffset > MaxEditableBytes)
+            throw new InvalidDataException("The edited file including its setup report exceeds 2 MiB.");
+
+        // A PC save retains the hidden setup report and never applies transfer framing.
+        string target = System.IO.Path.GetFullPath(Path);
+        string temporary = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(target)!, $".opencnc-{Guid.NewGuid():N}.tmp");
+        await using var source = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 8192, true);
+        if (source.Length != Inspection.Length) throw Changed();
+        var prefix = new byte[sourceOffset];
+        await source.ReadExactlyAsync(prefix, token);
+        bool staged = false;
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true))
+            {
+                staged = true;
+                await output.WriteAsync(prefix, token);
+                await output.WriteAsync(body, token);
+                output.Flush(flushToDisk: true);
+            }
+            var saved = await ReadAsync(Path, temporary, profile, token);
+            if (saved.ReadOnlyReason != null || saved.sourceOffset != sourceOffset || saved.Text != NormalizeNewlines(text))
+                throw new InvalidDataException("The edited file would reopen differently. Check the encoding and program header.");
+
+            // Recheck by name in case another editor replaced the file while we staged the changes.
+            await using var current = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 8192, true);
+            if (current.Length != Inspection.Length || Convert.ToHexString(await SHA256.HashDataAsync(current, token)) != Inspection.Sha256)
+                throw Changed();
+            token.ThrowIfCancellationRequested();
+            File.Replace(temporary, target, null);
+            staged = false;
+            return saved;
+        }
+        finally { if (staged) File.Delete(temporary); }
+
+        IOException Changed() => new($"{System.IO.Path.GetFileName(Path)} changed on disk. Your edits are still open. Review the new file before replacing it.");
+    }
 
     public async Task PrepareTransferAsync(string destination, string text, ProgramOptions options, CancellationToken token = default)
     {

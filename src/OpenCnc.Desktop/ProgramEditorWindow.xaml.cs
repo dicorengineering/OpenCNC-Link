@@ -21,6 +21,11 @@ public partial class ProgramEditorWindow : Window
     private bool switching;
     private bool saving;
     private bool opening;
+    private bool applicationClosing;
+    internal bool Working => saving || opening;
+    internal IEnumerable<(MachineItem Machine, ProgramDocument Source, string Text)> PendingEdits =>
+        tabs.Where(tab => tab.Dirty).Select(tab => (tab.Machine, tab.Program, tab.Document.Text));
+    internal void ConfirmApplicationClose() => applicationClosing = true;
     private const string Newline = "\r\n";
 
     internal ProgramEditorWindow(MainWindow workspace, DashboardViewModel dashboard, EditorPalette palette, double fontSize)
@@ -251,7 +256,7 @@ public partial class ProgramEditorWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         int unsaved = tabs.Count(tab => tab.Dirty);
-        if (saving || opening || (unsaved > 0 && !ThemedMessageDialog.Confirm(this, "Discard edits?",
+        if (saving || opening || (!applicationClosing && unsaved > 0 && !ThemedMessageDialog.Confirm(this, "Discard edits?",
                 $"Discard unsaved edits in {unsaved:N0} {(unsaved == 1 ? "tab" : "tabs")}?", warning: true, actionLabel: "Discard edits"))) e.Cancel = true;
         base.OnClosing(e);
     }

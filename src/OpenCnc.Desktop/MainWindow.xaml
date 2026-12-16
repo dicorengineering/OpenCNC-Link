@@ -505,12 +505,12 @@
          <TextBlock Text="{Binding CncPreviewStatus}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold"/>
         </StackPanel>
        </StackPanel>
-       <StackPanel x:Name="ProgramActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+       <StackPanel x:Name="ProgramActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
         <Button Content="Open program…" Command="{Binding ChooseProgramCommand}" Style="{StaticResource PaneAction}" ToolTip="Open a PC program (Ctrl+O)"/>
         <StackPanel Style="{StaticResource PcDocumentActions}">
          <Button Content="Edit program" Click="OpenProgramEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
                  ToolTip="Open the PC program in the full editor"/>
-         <Button Content="Pop out" Click="OpenPopoutEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
+         <Button Content="Pop out editor" Click="OpenPopoutEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
                  ToolTip="Open the PC program in a separate editor window"/>
         </StackPanel>
         <Button Content="Back to PC program" Click="ShowProgramEditor" Style="{StaticResource PaneAction}"
@@ -541,7 +541,7 @@
        <StackPanel x:Name="ProgramTools" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="9,0,6,0">
          <StackPanel Style="{StaticResource PcDocumentActions}" Margin="0,0,9,0">
           <Grid Margin="0,0,5,0">
-           <TextBox x:Name="JumpLine" Width="57" MaxLength="8" AutomationProperties.Name="Line number" ToolTip="Line number (Ctrl+G from the editor)" PreviewKeyDown="OnJumpLineKeyDown"/>
+           <TextBox x:Name="JumpLine" Width="90" MaxLength="8" FontFamily="Consolas" AutomationProperties.Name="Line number" ToolTip="Line number (Ctrl+G from the editor)" PreviewKeyDown="OnJumpLineKeyDown"/>
            <TextBlock Text="Line">
             <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=JumpLine}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
            </TextBlock>
@@ -637,7 +637,15 @@
        </Grid>
        </Grid>
       </Grid>
-      <StackPanel Grid.Row="2" Margin="0,7,0,0" Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}">
+      <DockPanel Grid.Row="2" Margin="0,7,0,0" Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center"
+                   Visibility="{Binding CanEditProgram, Converter={StaticResource ShowWhenTrue}}">
+        <Button Content="Revert" Click="RevertQuickEdits" Style="{StaticResource PaneAction}" ToolTip="Discard quick edits to this file"
+                Visibility="{Binding ProgramHasEdits, Converter={StaticResource ShowWhenTrue}}" IsEnabled="{Binding IsEnabled, ElementName=SavePcFile}"/>
+        <Button x:Name="SavePcFile" Content="Save file" Command="{Binding SaveFileCommand}" Style="{StaticResource PrimaryButton}"
+                Margin="0" ToolTip="Save edits to the original PC file (Ctrl+S)"/>
+       </StackPanel>
+       <StackPanel VerticalAlignment="Center">
        <WrapPanel x:Name="SavedEditorActions" Visibility="Collapsed" Margin="0,0,0,5">
         <Button Content="Load saved draft" Click="UseSavedEditorDraft" Style="{StaticResource PaneAction}"/>
        </WrapPanel>
@@ -647,7 +655,8 @@
        </TextBlock>
        <TextBlock Text="{Binding ProgramSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="11" MaxHeight="30"
                   TextTrimming="CharacterEllipsis" ToolTip="{Binding ProgramSummary}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
-      </StackPanel>
+       </StackPanel>
+      </DockPanel>
      </Grid></TabItem>
      <TabItem Header="Remote files" Visibility="{Binding RemoteFilesVisible, Converter={StaticResource ShowWhenTrue}}">
       <Grid>
@@ -862,8 +871,10 @@
       <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
        <DataTrigger Binding="{Binding SelectedMachine.Busy}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
       </Style.Triggers></Style></StackPanel.Style>
-      <Button Content="Receive" Command="{Binding ReceiveCommand}" MinHeight="36" Visibility="{Binding ReceiveVisible, Converter={StaticResource ShowWhenTrue}}"/>
-      <Button Content="Drip-feed…" Command="{Binding OpenDripFeedCommand}" MinHeight="36" Visibility="{Binding DripFeedVisible, Converter={StaticResource ShowWhenTrue}}"/>
+      <Button Content="Receive" Command="{Binding ReceiveCommand}" MinHeight="36" VerticalAlignment="Center" Visibility="{Binding ReceiveVisible, Converter={StaticResource ShowWhenTrue}}"/>
+      <Button Content="Drip-feed…" Command="{Binding OpenDripFeedCommand}" MinHeight="42" Padding="16,8"
+              FontSize="15" FontWeight="SemiBold" Background="{DynamicResource DripFeedBackground}" Foreground="#352600"
+              BorderBrush="{DynamicResource DripFeedBorder}" Visibility="{Binding DripFeedVisible, Converter={StaticResource ShowWhenTrue}}"/>
      </StackPanel>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <StackPanel.Style>
@@ -936,6 +947,7 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="Colors…" Click="ShowEditorColors" Style="{StaticResource PaneAction}"/>
      <Button x:Name="EditorPopOut" Content="Pop out" Click="ToggleEditorPopout" Style="{StaticResource PaneAction}"/>
+     <Button x:Name="EditorSave" Content="Save file" Click="SaveEditorFile" Style="{StaticResource PaneAction}" ToolTip="Save the linked draft to the original PC file"/>
      <Button x:Name="EditorAccept" Content="Accept for transfer" Click="AcceptEditorDraft" Style="{StaticResource PrimaryButton}" Margin="4,0,0,0"/>
     </StackPanel>
    </DockPanel>

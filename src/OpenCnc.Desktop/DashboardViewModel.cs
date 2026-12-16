@@ -54,7 +54,19 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
     public TransferMetrics? LatestMetrics { get; set; }
     public bool StartupHandled { get; set; }
     public ProgramDocument? Document { get; set; }
-    public string? DraftText { get; set; }
+    internal sealed record PendingEdit(ProgramDocument Source, string Text);
+    internal Dictionary<string, PendingEdit> Edits { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public string? DraftText
+    {
+        get => Document is { } source && Edits.TryGetValue(source.Path, out var edit) ? edit.Text : Document?.Text;
+        set
+        {
+            if (Document is not { } source) return;
+            if (value != null && source.HasEdits(value)) Edits[source.Path] = new(source, value);
+            else Edits.Remove(source.Path);
+        }
+    }
+    internal Task? SavingProgram { get; set; }
     public int ProgramLoadVersion { get; set; }
     public bool ProgramLoading { get; set; }
     internal DripFeedRun? DripFeed { get; set; }
@@ -74,7 +86,8 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
 }
 public record LibraryEntry(string Name, string FullPath, long Size, DateTime Modified, bool IsRecent = false)
 {
-    public string Section => IsRecent ? "Recent files" : "Folder files";
+    [System.Text.Json.Serialization.JsonIgnore] public bool Edited { get; init; }
+    public string Section => Edited ? "Unsaved edits" : IsRecent ? "Recent files" : "Folder files";
     [System.Text.Json.Serialization.JsonIgnore] public string FileDetails => $"{FullPath} · {Size:N0} bytes";
 }
 public record LogEntry(string Time, string Machine, string Kind, string Message, string Hex, string Ascii, Guid MachineId, int PayloadLength = 0)
@@ -136,7 +149,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string programText = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEditProgram))] private bool programReadOnly = true;
     [ObservableProperty] private string programEditorStatus = "Select a machine and open a program.";
-    [ObservableProperty] private bool programHasEdits;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SaveFileCommand))] private bool programHasEdits;
     [ObservableProperty] private string programSummary = "";
     [ObservableProperty] private string notification = "Experimental release · hardware commissioning required before DNC use.";
     [ObservableProperty] private bool notificationIsError;
@@ -267,6 +280,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
 
     private void RefreshSendCommands()
     {
+        SaveFileCommand.NotifyCanExecuteChanged();
         ChooseProgramCommand.NotifyCanExecuteChanged();
         SendCommand.NotifyCanExecuteChanged();
         DripFeedCommand.NotifyCanExecuteChanged();
@@ -303,14 +317,14 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
 
     private void UpdateProgramEditorStatus()
     {
-        ProgramHasEdits = SelectedMachine?.Document is { ReadOnlyReason: null } open && open.HasEdits(ProgramText);
+        ProgramHasEdits = SelectedMachine is { Document: { } open } current && current.Edits.ContainsKey(open.Path);
         ProgramEditorStatus = SelectedMachine switch
         {
             { } machine when GetProgramTransferIssue(machine) is { } issue => issue,
             { Document: { HasGZeroSetupReport: true, ReadOnlyReason: null } } =>
                 ProgramHasEdits ? "The edited G-code will be sent. The G-ZERO setup report stays in the source file."
                 : "Posted G-code. The transfer starts after the G-ZERO setup report.",
-            { Document: { } document } => document.ReadOnlyReason ?? (ProgramHasEdits ? "Edited copy will be sent. The source file is unchanged." : "Edit here to change the transfer copy."),
+            { Document: { } document } => document.ReadOnlyReason ?? (ProgramHasEdits ? "Unsaved edits will be used for transfer." : "Edit here to change the transfer copy."),
             { } machine when machine.Profile.GetProgramExtensions().Length > 0 => "Allowed file types: " + string.Join(", ", machine.Profile.GetProgramExtensions()),
             { } => "Set the allowed program extensions in this machine's setup.",
             _ => "Select a machine and open a program."
@@ -362,7 +376,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         }
     }
     private MachineItem RequireMachine() => SelectedMachine ?? throw new InvalidOperationException("Select or add a machine first.");
-    private static void RequireIdle(MachineItem m) { if (m.Busy || m.Session?.IsBusy == true) throw new InvalidOperationException("This machine already has an active operation."); }
+    private static void RequireIdle(MachineItem m) { if (m.Busy || m.Session?.IsBusy == true || m.SavingProgram != null) throw new InvalidOperationException("This machine already has an active operation."); }
     private static void RequireAcknowledged(MachineItem m) { if (m.InterventionNeeded || m.Session?.RequiresAcknowledgment == true) throw new InvalidOperationException(InterruptionRequired); }
     [RelayCommand] private void AddMachine()
     {
@@ -385,6 +399,9 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         var editor = new ProfileEditor(m.Profile, credentials.Load(m.Profile.Id)) { Owner = Application.Current.MainWindow };
         if (editor.ShowDialog() != true) return;
         var edited = editor.Profile;
+        if (m.Edits.Count != 0 && (edited.Program.EncodingName != m.Profile.Program.EncodingName ||
+            edited.Connection != m.Profile.Connection || m.Edits.Keys.Any(path => !edited.AllowsProgramFile(path))))
+            throw new InvalidOperationException("Save or revert the edited programs before changing their connection, encoding or allowed file types.");
         if (edited.Connection != m.Profile.Connection || edited.Host != m.Profile.Host || edited.Port != m.Profile.Port
             || edited.MatrixIoFolder != m.Profile.MatrixIoFolder || edited.NativeProgramDirectory != m.Profile.NativeProgramDirectory)
             edited = edited with { DefaultCncFolder = "" };
@@ -429,6 +446,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         machine.StartupHandled = true;
         bool interrupted = machine.InterventionNeeded || machine.Session?.RequiresAcknowledgment == true;
         string confirmation = $"Remove profile {machine.Profile.Name}? Transfer history will remain.";
+        if (machine.Edits.Count > 0) confirmation += $"\n\nThis will discard unsaved edits to {machine.Edits.Count} PC program(s).";
         if (interrupted) confirmation += "\n\nAn earlier operation was interrupted. Inspect any attached CNC and converter queues before confirming removal.";
         if (!ThemedMessageDialog.Confirm(Application.Current.MainWindow, "Remove machine", confirmation, warning: interrupted)) return;
         await RunOperationAsync(machine, async _ =>
@@ -753,11 +771,14 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         if (machine.Document is { } current && current.Path.Equals(program.Path, StringComparison.OrdinalIgnoreCase)
             && current.Inspection.Sha256 != program.Inspection.Sha256)
             throw new InvalidOperationException("A newer copy of this file is open for the machine. Save this draft as a separate copy first.");
+        if (machine.Edits.TryGetValue(program.Path, out var pending) && pending.Source.Inspection.Sha256 != program.Inspection.Sha256)
+            throw new InvalidOperationException("Another revision has unsaved edits for this machine. Review it before accepting this draft.");
         RequireProgramType(machine.Profile, program.Path);
         program.EncodeEdits(draft);
-        if (machine.Document != program) RememberProgram(machine, program);
+        bool changedProgram = machine.Document != program;
         machine.Document = program;
         machine.DraftText = draft;
+        if (changedProgram) RememberProgram(machine, program);
         if (SelectedMachine == machine) RefreshProgramEditor();
         else if (showWorkspace) SelectedMachine = machine;
         if (showWorkspace) ShowProgramEditor();
@@ -767,6 +788,8 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
 
     private async Task LoadProgramAsync(MachineItem machine, string path)
     {
+        if (machine.SavingProgram is { } saving) await saving;
+        path = Path.GetFullPath(path);
         var profile = machine.Profile;
         RequireProgramType(profile, path);
         int request = ++machine.ProgramLoadVersion;
@@ -776,8 +799,14 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         {
             var document = await Task.Run(() => ProgramDocument.OpenAsync(path, profile));
             if (request != machine.ProgramLoadVersion || machine.Profile != profile || !Machines.Contains(machine)) return;
+            if (machine.Edits.TryGetValue(path, out var edit) && document.Inspection.Sha256 != edit.Source.Inspection.Sha256)
+            {
+                if (!ThemedMessageDialog.Confirm(Application.Current.MainWindow, "File changed on disk",
+                    $"{path}\n\nThis file has changed since you edited it. Discard the unsaved copy and load the new file?",
+                    warning: true, actionLabel: "Discard and reload")) return;
+                machine.Edits.Remove(path);
+            }
             machine.Document = document;
-            machine.DraftText = document.Text;
             RememberProgram(machine, document);
             if (machine != SelectedMachine) return;
             RefreshProgramEditor();

@@ -6,13 +6,23 @@ namespace OpenCnc.Desktop;
 
 internal sealed class ThemedMessageDialog : Window
 {
+    internal enum CloseChoice { Cancel, Save, Discard }
+    private bool discard;
+
+    internal static CloseChoice AskToClose(Window owner, string message)
+    {
+        var dialog = new ThemedMessageDialog(owner, "Close OpenCNC Link?", message, warning: true,
+            confirmation: true, actionLabel: "Save changes", allowDiscard: true);
+        return dialog.ShowDialog() != true ? CloseChoice.Cancel : dialog.discard ? CloseChoice.Discard : CloseChoice.Save;
+    }
+
     internal static void ShowNotice(Window? owner, string title, string message, bool warning = false) =>
         new ThemedMessageDialog(owner, title, message, warning, confirmation: false).ShowDialog();
 
     internal static bool Confirm(Window? owner, string title, string message, bool warning = false, string? actionLabel = null) =>
         new ThemedMessageDialog(owner, title, message, warning, confirmation: true, actionLabel).ShowDialog() == true;
 
-    private ThemedMessageDialog(Window? owner, string title, string message, bool warning, bool confirmation, string? actionLabel = null)
+    private ThemedMessageDialog(Window? owner, string title, string message, bool warning, bool confirmation, string? actionLabel = null, bool allowDiscard = false)
     {
         Title = title;
         Width = Math.Min(520, SystemParameters.WorkArea.Width - 24);
@@ -64,6 +74,12 @@ internal sealed class ThemedMessageDialog : Window
             var cancel = new Button { Content = actionLabel == null ? "No" : "Cancel", IsCancel = true, IsDefault = true, MinWidth = 84 };
             actions.Children.Add(cancel);
             defaultButton = cancel;
+        }
+        if (allowDiscard)
+        {
+            var discardButton = new Button { Content = "Discard and close", MinWidth = 120 };
+            discardButton.Click += (_, _) => { discard = true; DialogResult = true; };
+            actions.Children.Add(discardButton);
         }
         actions.Children.Add(accept);
         panel.Children.Add(actions);

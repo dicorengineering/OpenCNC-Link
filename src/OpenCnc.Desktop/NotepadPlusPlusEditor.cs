@@ -23,6 +23,7 @@ internal sealed class NotepadPlusPlusEditor : IDisposable
     internal sealed record Session(MachineItem Machine, MachineProfile Profile, ProgramDocument Program,
         string Path, string Token, Process Process)
     {
+        public ProgramDocument Program { get; set; } = Program;
         internal nint Window { get; set; }
         internal nint CommandTarget { get; set; }
         internal bool PendingSave { get; set; }
@@ -36,6 +37,31 @@ internal sealed class NotepadPlusPlusEditor : IDisposable
     internal event Action? ColorsRequested;
 
     internal bool IsAvailable => File.Exists(Executable);
+    internal IEnumerable<Session> LiveSessions => sessions.Values.Where(session => !session.Process.HasExited);
+
+    internal void SourceSaved(MachineItem machine, ProgramDocument source, ProgramDocument saved)
+    {
+        string previous = DraftPath(machine.Profile, source);
+        if (!sessions.Remove(previous, out var session)) return;
+        session.Program = saved;
+        sessions[DraftPath(machine.Profile, saved)] = session;
+    }
+
+    internal enum DraftAction : uint { State = 0x4F430108, Save, Discard }
+
+    internal int LinkedDraft(Session session, DraftAction action)
+    {
+        if (receiver == null || session.CommandTarget == 0 || session.Process.HasExited
+            || GetWindowThreadProcessId(session.CommandTarget, out uint process) == 0 || process != session.Process.Id) return 0;
+        nint token = Marshal.StringToHGlobalUni(session.Token);
+        try
+        {
+            var request = new CopyData { Kind = (nuint)action, Size = (uint)(session.Token.Length + 1) * 2, Text = token };
+            return SendMessageTimeoutW(session.CommandTarget, 0x004A, receiver.Handle, ref request, 0x0003, 3000, out nint result) == 0
+                ? 0 : (int)result;
+        }
+        finally { Marshal.FreeHGlobal(token); }
+    }
 
     internal void AttachToWindow(Window window)
     {

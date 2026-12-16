@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.42 — 2026-12-16 — Experimental
+
+- Confirm before closing OpenCNC Link with the editor open or changes pending. Choose **Save changes**, **Discard and close**, or **Cancel**. A failed save or conflicting edits keep the app open for review.
+- Keep unsaved quick edits for each program and machine while switching files. Use **Save file** in either editor or `Ctrl+S` in the quick editor to update the PC file. **Revert** restores the quick editor's last opened or saved copy.
+- Preserve the original encoding, line endings and G-ZERO setup report when saving. Check for changes on disk before replacing a file.
+- Align the quick editor's line numbers across short and long programs and widen the **Go to line** field.
+- Rename the **Program & transfer** toolbar button to **Pop out editor**.
+- Make **Drip-feed…** larger and yellow in the transfer bar in both themes. It opens the setup tab without starting a transfer.
+
 ## 0.1.41 — 2026-12-16 — Experimental
 
 - Start a new installation with **Add machine** or **Import profiles**. The transfer workspace opens when a machine is selected.

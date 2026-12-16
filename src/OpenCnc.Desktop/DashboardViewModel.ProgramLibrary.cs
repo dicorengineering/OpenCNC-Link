@@ -137,8 +137,15 @@ public partial class DashboardViewModel
         if (SelectedMachine is { } machine)
         {
             var recent = RecentPrograms(machine).Where(entry => machine.Profile.AllowsProgramFile(entry.FullPath)).ToArray();
-            var seen = recent.Select(entry => entry.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            programEntries.AddRange(recent);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (path, edit) in machine.Edits)
+            {
+                // The active file already carries its own live "Edited copy" label.
+                if (string.Equals(path, machine.Document?.Path, StringComparison.OrdinalIgnoreCase)) continue;
+                programEntries.Add(new(Path.GetFileName(path), path, edit.Source.Inspection.Length, default) { Edited = true });
+                seen.Add(path);
+            }
+            programEntries.AddRange(recent.Where(entry => seen.Add(entry.FullPath)));
             programEntries.AddRange(folderPrograms.Where(entry => !seen.Contains(entry.FullPath)));
         }
         ProgramView.Refresh();

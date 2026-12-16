@@ -23,6 +23,60 @@ public class PersistenceAndProgramTests : IDisposable
         byte[] data = [0x25, 13, 10, 79, 49, 10, 65, 13, 0x25]; await File.WriteAllBytesAsync(input, data);
         await ProgramFiles.PrepareAsync(input, output, new()); Assert.Equal(data, await File.ReadAllBytesAsync(output));
     }
+
+    [Theory]
+    [InlineData("\r\n", true)]
+    [InlineData("\r", false)]
+    [InlineData("\n", true)]
+    public async Task ExplicitSavePreservesSetupAndLineEndingsAndRefreshesSource(string ending, bool report)
+    {
+        var profile = EngineTests.Profile();
+        string path = Path.Combine(directory, report ? "posted.T" : "fixture.nc");
+        string prefix = report ? "[   TOOL 1\r\n[ fixture.P\r\n" : "";
+        string body = string.Join(ending, "%", "O1001", "(FIXTURE)", "%", "");
+        await File.WriteAllTextAsync(path, prefix + body);
+        var original = await ProgramDocument.OpenAsync(path, profile);
+        var edited = original.Text.Replace("1001", "2002");
+        var saved = await original.SaveEditsAsync(edited, profile);
+        Assert.Equal(path, saved.Path);
+        Assert.False(saved.HasEdits(edited));
+        Assert.NotEqual(original.Inspection.Sha256, saved.Inspection.Sha256);
+        Assert.Equal(prefix + body.Replace("1001", "2002"), await File.ReadAllTextAsync(path));
+        var snapshot = Path.Combine(directory, "snapshot");
+        await saved.PrepareTransferAsync(snapshot, saved.Text, new ProgramOptions());
+        Assert.Equal(body.Replace("1001", "2002"), await File.ReadAllTextAsync(snapshot));
+        await saved.SaveEditsAsync(original.Text, profile);
+        Assert.Equal(prefix + body, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact] public async Task SaveProtectsExternalChangesEvenWhenFileSizeIsUnchanged()
+    {
+        var profile = EngineTests.Profile();
+        string path = Path.Combine(directory, "shared.nc");
+        await File.WriteAllTextAsync(path, "O1001\n");
+        var opened = await ProgramDocument.OpenAsync(path, profile);
+        await File.WriteAllTextAsync(path, "O2002\n");
+        await Assert.ThrowsAsync<IOException>(() => opened.SaveEditsAsync("O3003\n", profile));
+        Assert.Equal("O2002\n", await File.ReadAllTextAsync(path));
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
+
+    [Fact] public async Task SaveRejectsReadOnlyOrInvalidEditsWithoutChangingOriginal()
+    {
+        var profile = EngineTests.Profile();
+        string path = Path.Combine(directory, "test.T");
+        const string original = "[ TOOL 1\r\nO1001\r\n%\r\n";
+        await File.WriteAllTextAsync(path, original);
+        var opened = await ProgramDocument.OpenAsync(path, profile);
+        foreach (string invalid in new[] { "", "%\r\n", "O1001\0" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => opened.SaveEditsAsync(invalid, profile));
+        Assert.Equal(original, await File.ReadAllTextAsync(path));
+        await File.WriteAllTextAsync(path, "O1001\n%\r\n");
+        var mixed = await ProgramDocument.OpenAsync(path, profile);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => mixed.SaveEditsAsync("O1234", profile));
+        Assert.Equal("O1001\n%\r\n", await File.ReadAllTextAsync(path));
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
     [Theory] [InlineData(LineEnding.Cr, "\r")] [InlineData(LineEnding.Lf, "\n")] [InlineData(LineEnding.CrLf, "\r\n")]
     public async Task ExplicitTransformationChangesOnlySnapshot(LineEnding mode, string ending)
     {

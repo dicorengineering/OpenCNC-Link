@@ -14,7 +14,7 @@ public partial class DashboardViewModel
     [ObservableProperty] private string cncFolder = "";
     [ObservableProperty] private string cncPreview = "";
     [ObservableProperty] private string cncPreviewStatus = "Select a CNC program to preview it.";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowingPcProgram))] private bool showingCncPreview;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowingPcProgram))] [NotifyCanExecuteChangedFor(nameof(SaveFileCommand))] private bool showingCncPreview;
     [ObservableProperty] private string cncDirectoryStatus = "Connect or refresh to browse CNC files.";
     private string? cncParentFolder;
     private bool cncFolderListed;

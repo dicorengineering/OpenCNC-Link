@@ -46,7 +46,7 @@ public partial class MainWindow
 
     private void SyncEditorTransferCopy(NotepadPlusPlusEditor.Session session)
     {
-        EditorMessage.Text = ReadTransferCopy(session) is not { } text || notepadPlusPlus.UpdateDraftFromTransfer(session, text) ? ""
+        EditorMessage.Text = notepadPlusPlus.UpdateDraftFromTransfer(session, ReadTransferCopy(session)) ? ""
             : "The transfer copy has newer quick edits.";
     }
 
@@ -229,7 +229,7 @@ public partial class MainWindow
     {
         bool linked = !editorBridgeBusy && embeddedSession != null;
         EditorPopOut.Content = editorPopout == null ? "Pop out" : "Embed editor";
-        EditorPopOut.IsEnabled = EditorMenus.IsEnabled = EditorAccept.IsEnabled = linked && !editorAcceptPending;
+        EditorPopOut.IsEnabled = EditorMenus.IsEnabled = EditorAccept.IsEnabled = EditorSave.IsEnabled = linked && !editorAcceptPending;
         EditorBack.IsEnabled = linked;
     }
 
