@@ -20,7 +20,17 @@ namespace OpenCnc.Desktop;
 
 public partial class MachineItem(MachineProfile profile) : ObservableObject
 {
-    [ObservableProperty] private MachineProfile profile = profile;
+    internal const string IdleOwner = "Unowned locally";
+    private const string IdleDetail = "Connect to begin. Transport connectivity does not confirm CNC readiness.";
+    internal const string ConnectedDetail = "Connected. Select a program to transfer.";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardConnection))] private MachineProfile profile = profile;
+    public string CardConnection => Profile.Connection switch
+    {
+        ConnectionKind.FanucFocas => "FANUC FOCAS2",
+        ConnectionKind.HeidenhainLsv2 => "HEIDENHAIN LSV2",
+        ConnectionKind.MazakMatrixFolder => "Mazatrol Matrix Nexus",
+        _ => Profile.UsesSharedBroker ? "Waveshare TCP · broker" : Profile.ConnectionLabel
+    };
     [ObservableProperty] private string status = profile.UsesSharedBroker ? "On-demand connection" : "Disconnected";
     [ObservableProperty] private bool isConnected;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasActiveProgram))] private string? currentProgram;
@@ -28,8 +38,12 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
     [ObservableProperty] private double percent;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasActiveProgram), nameof(ShowInterruption))] private bool busy;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowInterruption))] private bool interventionNeeded;
-    [ObservableProperty] private string owner = "Unowned locally";
-    [ObservableProperty] private string detail = profile.UsesSharedBroker ? "Send program requests access from the shared broker." : "Connect to begin. Transport connectivity does not confirm CNC readiness.";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HeaderOwner))] private string owner = IdleOwner;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HeaderDetail))] private string detail = InitialDetail(profile);
+    public string HeaderOwner => Owner == IdleOwner ? "" : Owner;
+    public string HeaderDetail => Detail is IdleDetail or ConnectedDetail ? "" : Detail;
+    internal static string InitialDetail(MachineProfile profile) => profile.UsesSharedBroker
+        ? "Send program requests access from the shared broker." : IdleDetail;
     [ObservableProperty] private string? legacyPort;
     [ObservableProperty] private string legacyDetail = "Bridge stopped.";
     public ConnectionSession? Session { get; set; }
@@ -61,6 +75,7 @@ public partial class MachineItem(MachineProfile profile) : ObservableObject
 public record LibraryEntry(string Name, string FullPath, long Size, DateTime Modified, bool IsRecent = false)
 {
     public string Section => IsRecent ? "Recent files" : "Folder files";
+    [System.Text.Json.Serialization.JsonIgnore] public string FileDetails => $"{FullPath} · {Size:N0} bytes";
 }
 public record LogEntry(string Time, string Machine, string Kind, string Message, string Hex, string Ascii, Guid MachineId, int PayloadLength = 0)
 {
@@ -121,6 +136,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string programText = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEditProgram))] private bool programReadOnly = true;
     [ObservableProperty] private string programEditorStatus = "Select a machine and open a program.";
+    [ObservableProperty] private bool programHasEdits;
     [ObservableProperty] private string programSummary = "";
     [ObservableProperty] private string notification = "Experimental release · hardware commissioning required before DNC use.";
     [ObservableProperty] private bool notificationIsError;
@@ -199,7 +215,6 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
             InterventionNeeded = store.GetSetting("interrupted:" + p.Id) == "true",
             LegacyPort = store.GetSetting("legacy-com:" + p.Id)
         });
-        if (Machines.Count == 0) Notification = "Welcome. Add a machine profile or use Add simulator profile to test without hardware.";
         SelectedMachine = Machines.FirstOrDefault(); OnPropertyChanged(nameof(MachineCount));
         if (!shuttingDown && ConnectAtLaunch)
         {
@@ -214,6 +229,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
     private void ApplyGrouping() { MachineView.GroupDescriptions.Clear(); if (GroupMachines) MachineView.GroupDescriptions.Add(new PropertyGroupDescription("Profile.Group")); }
     partial void OnSelectedMachineChanged(MachineItem? oldValue, MachineItem? newValue)
     {
+        OnPropertyChanged(nameof(TransferActionsVisible));
         if (oldValue != null) oldValue.PropertyChanged -= OnSelectedMachinePropertyChanged;
         if (newValue != null) newValue.PropertyChanged += OnSelectedMachinePropertyChanged;
         ResetCncBrowser();
@@ -287,13 +303,14 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
 
     private void UpdateProgramEditorStatus()
     {
+        ProgramHasEdits = SelectedMachine?.Document is { ReadOnlyReason: null } open && open.HasEdits(ProgramText);
         ProgramEditorStatus = SelectedMachine switch
         {
             { } machine when GetProgramTransferIssue(machine) is { } issue => issue,
-            { Document: { HasGZeroSetupReport: true, ReadOnlyReason: null } posted } =>
-                posted.HasEdits(ProgramText) ? "The edited G-code will be sent. The G-ZERO setup report stays in the source file."
+            { Document: { HasGZeroSetupReport: true, ReadOnlyReason: null } } =>
+                ProgramHasEdits ? "The edited G-code will be sent. The G-ZERO setup report stays in the source file."
                 : "Posted G-code. The transfer starts after the G-ZERO setup report.",
-            { Document: { } document } => document.ReadOnlyReason ?? (document.HasEdits(ProgramText) ? "Edited copy will be sent. The source file is unchanged." : "Edit here to change the transfer copy."),
+            { Document: { } document } => document.ReadOnlyReason ?? (ProgramHasEdits ? "Edited copy will be sent. The source file is unchanged." : "Edit here to change the transfer copy."),
             { } machine when machine.Profile.GetProgramExtensions().Length > 0 => "Allowed file types: " + string.Join(", ", machine.Profile.GetProgramExtensions()),
             { } => "Set the allowed program extensions in this machine's setup.",
             _ => "Select a machine and open a program."
@@ -364,7 +381,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         m.StartupHandled = true;
         if (m.Session != null) { await m.Session.DisposeAsync(); m.Session = null; }
         m.IsConnected = false;
-        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; m.Owner = "Unowned locally";
+        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; m.Owner = MachineItem.IdleOwner;
         var editor = new ProfileEditor(m.Profile, credentials.Load(m.Profile.Id)) { Owner = Application.Current.MainWindow };
         if (editor.ShowDialog() != true) return;
         var edited = editor.Profile;
@@ -609,15 +626,15 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         machine.IsConnected = true;
         machine.Status = "Connected";
         machine.Owner = profile.UsesSharedBroker ? "Lease granted to this workstation" : Environment.MachineName + " / " + Environment.UserName + " (local)";
-        machine.Detail = "Connected. Select a program to transfer.";
+        machine.Detail = MachineItem.ConnectedDetail;
     }
     [RelayCommand] private async Task DisconnectAsync() => await Guard(async () =>
     {
         var m = RequireMachine(); RequireIdle(m); m.StartupHandled = true;
         await RunOperationAsync(m, _ => CloseNativeSessionAsync(m));
         m.IsConnected = false;
-        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; m.Owner = "Unowned locally";
-        m.Detail = m.Profile.UsesSharedBroker ? "Send program requests access from the shared broker." : "Connect to begin. Transport connectivity does not confirm CNC readiness.";
+        m.Status = m.Profile.UsesSharedBroker ? "On-demand connection" : "Disconnected"; m.Owner = MachineItem.IdleOwner;
+        m.Detail = MachineItem.InitialDetail(m.Profile);
         if (SelectedMachine == m && CncBrowserVisible) ResetCncBrowser();
     });
 
@@ -686,7 +703,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         {
             if (bridge.Opened) machine.LastSerialSession = SerialMonitorSnapshot.From(bridge.Flow, bridge.BytesToConverter, bridge.BytesToComPort);
             machine.Bridge = null;
-            machine.Owner = "Unowned locally";
+            machine.Owner = MachineItem.IdleOwner;
             machine.InterventionNeeded = bridge.Opened;
             if (!bridge.Opened) store.SetSetting("interrupted:" + machine.Profile.Id, "false");
             machine.Status = bridge.Opened ? "Disconnected" : "Passthrough unavailable";
@@ -1133,7 +1150,7 @@ public partial class DashboardViewModel : ObservableObject, IAsyncDisposable
         if (m.Session is { RequiresAcknowledgment: true } session) session.AcknowledgeInterruption();
         store.SetSetting("interrupted:" + m.Profile.Id, "false");
         m.InterventionNeeded = false;
-        m.Detail = m.Session?.State == ConnectionState.Connected ? "Connected. Select a program to transfer." : "Select a program when ready to transfer.";
+        m.Detail = m.Session?.State == ConnectionState.Connected ? MachineItem.ConnectedDetail : "Select a program when ready to transfer.";
         if (Notification == InterruptionRequired) Notification = $"{m.Profile.Name} interruption acknowledged.";
         return Task.CompletedTask;
     });

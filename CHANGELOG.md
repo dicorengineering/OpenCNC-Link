@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.41 — 2026-12-16 — Experimental
+
+- Start a new installation with **Add machine** or **Import profiles**. The transfer workspace opens when a machine is selected.
+- Give the quick editor more room. Connection status sits next to the selected machine, and the program tools fit on one row in wide windows or two in smaller ones.
+- Highlight the open PC file in the compact file list. Hover over a file to see its full path and size. **Edited copy** appears when the transfer copy differs from the source.
+- Identify read-only CNC previews separately from PC programs. During a preview the transfer bar names the PC file and its destination. Active transfers show local progress as a percentage.
+- Use the layers button beside machine search to group machines. The sun and moon buttons switch themes.
+
 ## 0.1.40 — 2026-12-15 — Experimental
 
 - Move the Machines toggle to the top toolbar. The sidebar and its divider slide out together, giving the transfer workspace the full width when the list is collapsed.

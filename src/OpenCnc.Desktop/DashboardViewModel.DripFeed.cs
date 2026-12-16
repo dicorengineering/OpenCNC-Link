@@ -30,7 +30,7 @@ public partial class DashboardViewModel
     [ObservableProperty] private bool canStopDripFeed;
 
     public bool DripFeedVisible => SelectedMachine?.Profile.UsesSerialFraming == true;
-    public bool TransferActionsVisible => SelectedTab is ProgramTab or RemoteFilesTab;
+    public bool TransferActionsVisible => SelectedMachine != null && SelectedTab is ProgramTab or RemoteFilesTab;
     public bool ReceiveVisible => SelectedTab == ProgramTab && SelectedMachine is { Profile.Connection: not ConnectionKind.Ftp };
 
     [RelayCommand]

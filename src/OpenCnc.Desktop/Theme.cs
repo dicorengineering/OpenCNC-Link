@@ -8,6 +8,8 @@ public static class Theme
     public static void Apply(string theme)
     {
         Current = theme; bool dark = theme == "dark";
+        Application.Current.Resources["ThemeSwitchLabel"] = dark ? "Switch to light mode" : "Switch to dark mode";
+        Application.Current.Resources["ThemeSwitchGlyph"] = dark ? "\uE706" : "\uE708";
         void Set(string key, string value) => Application.Current.Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
         Set("Background", dark ? "#10151D" : "#F2F5F8"); Set("Surface", dark ? "#19212C" : "#FFFFFF"); Set("SurfaceRaised", dark ? "#222D3B" : "#EAF0F5");
         Set("Text", dark ? "#EDF3F8" : "#142333"); Set("Muted", dark ? "#A4B3C4" : "#526477"); Set("Line", dark ? "#314052" : "#CDD7E2");

@@ -2,9 +2,11 @@
 
 ## Machine setup
 
+On a new PC, choose **Add machine** to create a profile or **Import profiles…** to use a profile export from another PC. To try the app without a physical connection, switch to **Advanced** and select **Add simulator profile**.
+
 Add a profile with a descriptive name, exact control model and department/location. Choose the connection type and enter its endpoint. **Physical COM port** is for a serial cable or USB-to-serial adapter plugged into the PC. TCP profile framing describes what the converter is expected to use; it does not change device settings. FTP typically uses port 21, configured explicitly.
 
-Use **Edit**, **Copy**, **Remove**, and profile import/export. Imports create new IDs, exclude credentials and disable hardware DNC commissioning. Search matches names, models, manufacturer and group. Turn grouping off for a flat dashboard. Themes and grouping persist locally.
+Use **Edit**, **Copy**, **Remove**, and profile import/export. Imports create new IDs, exclude credentials and disable hardware DNC commissioning. Search matches names, models, manufacturer and group. Use the layers button beside **Search machines** to group the list by department or location. The sun or moon beside **Settings** switches between light and dark mode. The app remembers both choices on this PC.
 
 **Basic** shows the machine list, file browser, editor, and routine transfer actions. **Advanced** adds diagnostics, transfer history, profile import/export, **Serial monitor** for Waveshare or physical serial machines, and **COM passthrough** for Waveshare machines. Drip-feed appears in both modes on compatible profiles. The chosen view is saved locally. [COM passthrough setup](legacy-com.md).
 
@@ -28,7 +30,9 @@ Choose **Folder…** above **Recent files** or set **Default PC program folder (
 
 In **CNC files**, browse into a folder and click **Make default**. You can also select a folder in the send dialog and click **Make default** there. The dialog displays the saved path, and you can close it after saving. The machine and send dialog open in that folder after restarting. Select **Clear default** in that folder to restore the machine's original starting folder. In the FTP **Remote files** tab, **Make default** updates the **Remote program directory**.
 
-The file pane remembers the last 20 programs opened for each machine on that PC. **Folder** adds files from a local directory, network drive or SMB path. The folder list shows up to 5,000 matching files.
+The file pane remembers the last 20 programs opened for each machine on that PC. **Folder** adds files from a local directory, network drive or SMB path. The folder list shows up to 5,000 matching files. The open file is highlighted in teal. Hover over a filename to see the full path and file size.
+
+**Edited copy** means the transfer copy has changes. Undoing the edits removes the label once the text matches the source. When you open a read-only **CNC preview**, the transfer bar still shows the PC file that **Send program** will use. Choose **Back to PC program** to return to your edits. The percentage during a transfer shows local progress and cannot confirm delivery at the control.
 
 Drag the dividers for the machine list, CNC directory, and the PC files and editor. Double-click a divider to reset it, or focus it and use the arrow keys. In narrow windows some panes stack and their dividers move vertically. Use **View** to show or hide the file panes. **Open program…** remains available while browsing CNC files. The percentage menu changes editor and preview text size. OpenCNC Link remembers these settings on that PC.
 

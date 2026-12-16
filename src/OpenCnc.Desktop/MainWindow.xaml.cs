@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     private ProgramEditorWindow? programEditor;
     private readonly NotepadPlusPlusEditor notepadPlusPlus = new();
     private bool editorBridgeBusy;
-    private const double MachinePanelMinWidth = 164;
+    private const double MachinePanelMinWidth = 186;
     private const double MachineDividerWidth = 12;
     private bool machinesCollapsed;
     private DoubleAnimation? machinePanelTransition;
@@ -89,7 +89,8 @@ public partial class MainWindow : Window
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(vm.ProgramPath)) { JumpLine.Text = ""; JumpMessage.Text = ""; }
-            if (e.PropertyName is nameof(vm.AdvancedMode) or nameof(vm.CncBrowserVisible) or nameof(vm.SelectedTab)) UpdateTransferLayout();
+            if (e.PropertyName is nameof(vm.AdvancedMode) or nameof(vm.CncBrowserVisible) or nameof(vm.SelectedTab)
+                or nameof(vm.ShowingCncPreview) or nameof(vm.HasSelectedProgram)) UpdateTransferLayout();
             if (e.PropertyName is nameof(vm.ProgramPath) or nameof(vm.ProgramReadOnly) or nameof(vm.SelectedMachine)) RefreshSavedEditorActions();
         };
     }
@@ -121,7 +122,7 @@ public partial class MainWindow : Window
 
     private void UpdateTransferLayout()
     {
-        if (programSplit == null || DashboardLayout.ActualWidth <= 0 || TransferPane.ActualWidth <= 0) return;
+        if (programSplit == null || DashboardLayout.ActualWidth <= 0) return;
 
         if (machinePanelTransition == null && !MachineSplitter.IsDragging)
         {
@@ -136,13 +137,20 @@ public partial class MainWindow : Window
             }
         }
 
-        bool compactHeader = TransferHeader.ActualWidth < (vm.AdvancedMode ? 545 : 420);
-        Grid.SetColumnSpan(ActiveMachineTitle, compactHeader ? 2 : 1);
-        Grid.SetColumn(ConnectionActions, compactHeader ? 0 : 1);
-        Grid.SetColumnSpan(ConnectionActions, compactHeader ? 2 : 1);
-        Grid.SetRow(ConnectionActions, compactHeader ? 1 : 0);
-        ConnectionActions.Margin = compactHeader ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        if (TransferPane.ActualWidth <= 0) return;
+        WorkspaceTabs.Tag = TransferPane.ActualWidth < 660 ? "Compact" : null;
         TransferStats.Columns = TransferPane.ActualWidth < 640 ? 2 : 4;
+        // Keep a place for the filename even when the tools need a second row.
+        double oneLineWidth = vm.ShowingCncPreview ? 640 : vm.HasSelectedProgram ? 860 : 460;
+        bool wrap = ProgramToolbar.ActualWidth < oneLineWidth;
+        Grid.SetColumnSpan(ProgramHeading, wrap ? 2 : 1);
+        Grid.SetColumn(ProgramActions, wrap ? 0 : 1);
+        Grid.SetColumnSpan(ProgramActions, wrap ? 3 : 1);
+        Grid.SetRow(ProgramActions, wrap ? 1 : 0);
+        Grid.SetColumnSpan(ProgramTools, wrap ? 2 : 1);
+        ProgramTools.Margin = wrap ? new Thickness(0) : new Thickness(9, 0, 6, 0);
+        Grid.SetRow(ProgramViewButton, wrap ? 1 : 0);
+        ProgramActions.Margin = ProgramViewButton.Margin = wrap ? new Thickness(0, 7, 0, 0) : new Thickness(0);
 
         bool native = vm.CncBrowserVisible && ShowCncFiles;
         bool nativeStacked = native && CncWorkspace.ActualWidth < 650;
@@ -153,10 +161,10 @@ public partial class MainWindow : Window
         programSplit.Arrange(showLibrary, showLibrary && PcWorkspace.ActualWidth < 405);
         CncPaneHeading.Text = vm.SelectedMachine?.Profile.Connection == OpenCnc.Core.ConnectionKind.MazakMatrixFolder ? "HD I/O folder" : "CNC files";
 
-        double minimum = 460;
+        double minimum = vm.SelectedTab == DashboardViewModel.ProgramTab ? 370 : 460;
         if (vm.SelectedTab == DashboardViewModel.ProgramTab && CncWorkspace.IsVisible)
         {
-            double pcHeight = programSplit.Stacked ? 304 : 177;
+            double pcHeight = programSplit.Stacked ? 304 : 170;
             double paneHeight = nativeStacked ? pcHeight + 258 : native ? Math.Max(pcHeight, 242) : pcHeight;
             double surroundingHeight = Math.Max(0, TransferPane.ActualHeight - ProgramBodyRow.ActualHeight);
             minimum = Math.Max(minimum, Math.Ceiling(surroundingHeight + paneHeight));
@@ -170,6 +178,13 @@ public partial class MainWindow : Window
         double limit = Math.Clamp(availableWidth - 454, MachinePanelMinWidth, 384);
         double requested = preferredMachineWidth > 0 ? preferredMachineWidth : availableWidth < 1040 ? 200 : 258;
         return (Math.Clamp(requested, MachinePanelMinWidth, limit), limit);
+    }
+
+    private void FindMachine(object sender, RoutedEventArgs e)
+    {
+        if (machinesCollapsed) ToggleMachinePanel(sender, e);
+        vm.MachineSearch = "";
+        MachineSearchBox.Focus();
     }
 
     private void ToggleMachinePanel(object sender, RoutedEventArgs e)

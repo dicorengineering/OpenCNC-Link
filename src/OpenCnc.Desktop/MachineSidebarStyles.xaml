@@ -2,6 +2,34 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <GridLength x:Key="MachineScrollGutter">16</GridLength>
 
+  <Style x:Key="MachineCard" TargetType="ListBoxItem">
+    <Setter Property="Margin" Value="0,0,0,7"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Card" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+              <Border x:Name="Marker" Width="3" HorizontalAlignment="Left" Margin="0,9" CornerRadius="1.5"/>
+              <ContentPresenter Margin="12,9,9,9"/>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Muted}"/>
+              <Setter TargetName="Card" Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              <Setter TargetName="Card" Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+              <Setter TargetName="Marker" Property="Background" Value="{DynamicResource Accent}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <ControlTemplate x:Key="MachineScrollbar" TargetType="ScrollBar">
     <Grid Margin="6,0,0,0">
       <Border Background="{DynamicResource SurfaceRaised}" CornerRadius="4"/>

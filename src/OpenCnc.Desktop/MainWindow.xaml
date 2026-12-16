@@ -29,6 +29,59 @@
    <Setter Property="Padding" Value="10,6"/>
    <Setter Property="Margin" Value="0,0,6,0"/>
   </Style>
+  <local:OpenFileConverter x:Key="OpenFile"/>
+  <Style x:Key="MachineListAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Style.Triggers><DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+  </Style>
+  <Style x:Key="PcDocumentActions" TargetType="StackPanel">
+   <Setter Property="Orientation" Value="Horizontal"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding HasSelectedProgram}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    <DataTrigger Binding="{Binding ShowingCncPreview}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource PaneAction}">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="Margin" Value="0"/>
+   <Style.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/></Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="ProgramRow" TargetType="ListBoxItem">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+   <Setter Property="ToolTip" Value="{Binding FileDetails}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ListBoxItem">
+      <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,2,2">
+       <DockPanel>
+        <Path x:Name="FileIcon" Stroke="{DynamicResource Muted}" StrokeLineJoin="Round" StrokeThickness="1.2" VerticalAlignment="Center"
+              Data="M1,1 H8 L13,6 V16 H1 Z M8,1 V6 H13 M4,9 H10 M4,12 H9" Margin="0,0,9,0"/>
+        <ContentPresenter VerticalAlignment="Center"/>
+       </DockPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceRaised}"/></Trigger>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+       <DataTrigger Value="True">
+        <DataTrigger.Binding>
+         <MultiBinding Converter="{StaticResource OpenFile}">
+          <Binding Path="FullPath"/>
+          <Binding Path="DataContext.ProgramPath" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+         </MultiBinding>
+        </DataTrigger.Binding>
+        <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+        <Setter TargetName="FileIcon" Property="Stroke" Value="{DynamicResource Accent}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+       </DataTrigger>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
   <Style x:Key="WorkspaceMenu" TargetType="ContextMenu">
    <Style.Resources>
     <Style TargetType="MenuItem"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
@@ -84,19 +137,16 @@
       <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=ProgramSearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
      </TextBlock>
     </Grid>
-    <ListBox x:Name="ProgramFilesList" Grid.Row="2" ItemsSource="{Binding ProgramView}" SelectedItem="{Binding SelectedProgram}"
+    <ListBox x:Name="ProgramFilesList" ItemContainerStyle="{StaticResource ProgramRow}" Grid.Row="2" ItemsSource="{Binding ProgramView}" SelectedItem="{Binding SelectedProgram}"
              VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Recent and folder files">
      <ListBox.GroupStyle>
-      <GroupStyle>
-       <GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,4,0,6"/></DataTemplate></GroupStyle.HeaderTemplate>
+      <GroupStyle ContainerStyle="{StaticResource MachineGroup}">
+       <GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="2,4,0,5"/></DataTemplate></GroupStyle.HeaderTemplate>
       </GroupStyle>
      </ListBox.GroupStyle>
      <ListBox.ItemTemplate>
       <DataTemplate>
-       <StackPanel>
-        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullPath}"/>
-        <TextBlock Text="{Binding Size, StringFormat={}{0:N0} bytes}" FontSize="11" Foreground="{DynamicResource Muted}"/>
-       </StackPanel>
+       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </DataTemplate>
      </ListBox.ItemTemplate>
     </ListBox>
@@ -118,7 +168,7 @@
   <StackPanel>
   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
-    <Button x:Name="MachinePanelButton" Click="ToggleMachinePanel" Width="36" Height="36" Padding="0" Margin="0,0,11,0"
+    <Button x:Name="MachinePanelButton" Click="ToggleMachinePanel" Style="{StaticResource MachineListAction}" Width="36" Height="36" Padding="0" Margin="0,0,11,0"
             ToolTip="Hide machine list" AutomationProperties.Name="Hide machine list">
      <Path Data="M1,1 H15 M1,6 H15 M1,11 H15" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
            StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
@@ -126,8 +176,8 @@
     <TextBlock Text="OpenCNC Link" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
    </StackPanel>
    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-    <Button Content="Connect all" Command="{Binding ConnectAllCommand}" ToolTip="Connect to the saved machines and check shared broker access"/>
-    <Button Content="Profiles ▾" Click="ShowWorkspaceMenu" Tag="{Binding}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
+    <Button Content="Connect all" Style="{StaticResource MachineListAction}" Command="{Binding ConnectAllCommand}" ToolTip="Connect to the saved machines and check shared broker access"/>
+    <Button Content="Profiles ▾" Style="{StaticResource ToolbarButton}" Click="ShowWorkspaceMenu" Tag="{Binding}" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}">
      <Button.ContextMenu>
       <ContextMenu Style="{StaticResource WorkspaceMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
        <MenuItem Header="Import profiles…" Command="{Binding ImportProfilesCommand}"/>
@@ -135,9 +185,16 @@
       </ContextMenu>
      </Button.ContextMenu>
     </Button>
-    <Button Content="{Binding ModeSwitchLabel}" Command="{Binding ToggleModeCommand}"/>
-    <Button Content="Light / dark" Command="{Binding ToggleThemeCommand}"/>
-    <Button Content="Settings" Command="{Binding SettingsCommand}"/><Button Content="About" Command="{Binding AboutCommand}" Margin="0"/>
+    <Button Content="{Binding ModeSwitchLabel}" Command="{Binding ToggleModeCommand}" Style="{StaticResource ToolbarButton}"/>
+    <Border Width="1" Height="21" Background="{DynamicResource Line}" VerticalAlignment="Center" Margin="6,0"/>
+    <Button Command="{Binding ToggleThemeCommand}" Style="{StaticResource ToolbarButton}" Width="35" Padding="0"
+            AutomationProperties.Name="{DynamicResource ThemeSwitchLabel}" ToolTip="{DynamicResource ThemeSwitchLabel}">
+     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="{DynamicResource ThemeSwitchGlyph}"/>
+    </Button>
+    <Button Content="Settings" Command="{Binding SettingsCommand}" Style="{StaticResource ToolbarButton}"/>
+    <Button Command="{Binding AboutCommand}" Style="{StaticResource ToolbarButton}" Width="34" Padding="0" ToolTip="About OpenCNC Link" AutomationProperties.Name="About">
+     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE946;"/>
+    </Button>
    </WrapPanel>
   </Grid>
   <Border x:Name="NotificationBanner" BorderThickness="1" CornerRadius="5" Padding="11,8" Margin="0,8,0,0">
@@ -164,27 +221,52 @@
   </StackPanel>
  </Border>
   <Grid x:Name="DashboardLayout" Grid.Row="1" Margin="18,0,0,10" SizeChanged="OnLayoutSizeChanged">
-   <Grid.ColumnDefinitions><ColumnDefinition x:Name="MachineColumn" Width="228" MinWidth="164" MaxWidth="420"/><ColumnDefinition x:Name="MachineDividerColumn" Width="12"/><ColumnDefinition Width="*" MinWidth="440"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="MachineColumn" Width="228" MinWidth="186" MaxWidth="420"/><ColumnDefinition x:Name="MachineDividerColumn" Width="12"/><ColumnDefinition Width="*" MinWidth="440"/></Grid.ColumnDefinitions>
    <Grid ClipToBounds="True">
+    <Grid.Style><Style TargetType="Grid"><Style.Triggers>
+     <DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </Style.Triggers></Style></Grid.Style>
    <Grid x:Name="MachineWorkspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="{StaticResource MachineScrollGutter}"/></Grid.ColumnDefinitions>
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel Margin="0,0,0,8">
-     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="+ Add" Style="{StaticResource PrimaryButton}" Command="{Binding AddMachineCommand}" VerticalAlignment="Center" Padding="10,6" Margin="0"/>
-      <TextBlock Text="Machines" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
-     </DockPanel>
-     <TextBlock Text="{Binding MachineCount}" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
-    </StackPanel>
-    <Grid Grid.Row="1" Margin="0,0,0,4">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,8" ToolTip="{Binding MachineCount}">
+     <Button DockPanel.Dock="Right" Content="+ Add" Command="{Binding AddMachineCommand}" AutomationProperties.Name="Add machine" Padding="7,5" Margin="0" Foreground="{DynamicResource Accent}"/>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <TextBlock Text="Machines" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <Border Padding="6,1" CornerRadius="9" Background="{DynamicResource SurfaceRaised}" VerticalAlignment="Center" Margin="7,2,0,0">
+       <TextBlock Text="{Binding Machines.Count}" Foreground="{DynamicResource Muted}" FontSize="12" FontWeight="SemiBold"/>
+      </Border>
+     </StackPanel>
+    </DockPanel>
+    <DockPanel Grid.Row="1" Margin="0,0,0,8">
+     <ToggleButton x:Name="MachineGroupToggle" DockPanel.Dock="Right" Width="34" Margin="6,0,0,0" Cursor="Hand"
+                   IsChecked="{Binding GroupMachines}" AutomationProperties.Name="Group machines" ToolTip="Group machines by department or location">
+      <ToggleButton.Template>
+       <ControlTemplate TargetType="ToggleButton">
+        <Border x:Name="Frame" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Background}">
+         <Path x:Name="Layers" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round"
+               VerticalAlignment="Center" HorizontalAlignment="Center" Data="M1,5 L9,1 L17,5 L9,9 Z M1,9 L9,13 L17,9 M1,13 L9,17 L17,13"/>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+          <Setter TargetName="Layers" Property="Stroke" Value="{DynamicResource Accent}"/>
+         </Trigger>
+         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </ToggleButton.Template>
+     </ToggleButton>
+     <Grid>
      <TextBox x:Name="MachineSearchBox" Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search machines"/>
      <TextBlock Text="Search machines">
       <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=MachineSearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
      </TextBlock>
-    </Grid>
-    <CheckBox Grid.Row="2" Content="Group machines" ToolTip="Group by department or location" IsChecked="{Binding GroupMachines}"/>
-    <ListBox x:Name="MachineList" Grid.Row="3" Grid.ColumnSpan="2" ItemsSource="{Binding MachineView}" SelectedItem="{Binding SelectedMachine}"
-             Template="{StaticResource MachineListBox}" AutomationProperties.Name="Machines"
+     </Grid>
+    </DockPanel>
+    <ListBox x:Name="MachineList" Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding MachineView}" SelectedItem="{Binding SelectedMachine}"
+             Template="{StaticResource MachineListBox}" ItemContainerStyle="{StaticResource MachineCard}" AutomationProperties.Name="Machines"
              VirtualizingPanel.VirtualizationMode="Recycling"
              VirtualizingPanel.IsVirtualizingWhenGrouping="True">
      <ListBox.GroupStyle>
@@ -209,11 +291,12 @@
          </Border>
          <TextBlock Text="{Binding Profile.Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Profile.Name}"/>
         </DockPanel>
-        <TextBlock Foreground="{DynamicResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
-         <TextBlock.Text><MultiBinding StringFormat="{}{0} · {1}"><Binding Path="Profile.Manufacturer"/><Binding Path="Profile.Model"/></MultiBinding></TextBlock.Text>
-         <TextBlock.ToolTip><Binding Path="Text" RelativeSource="{RelativeSource Self}"/></TextBlock.ToolTip>
+        <TextBlock Text="{Binding CardConnection}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+         <TextBlock.ToolTip>
+          <TextBlock><TextBlock.Text><MultiBinding StringFormat="{}{0} · {1}"><Binding Path="Profile.Manufacturer"/><Binding Path="Profile.Model"/></MultiBinding></TextBlock.Text></TextBlock>
+         </TextBlock.ToolTip>
         </TextBlock>
-        <TextBlock Text="{Binding Profile.Endpoint}" ToolTip="{Binding Profile.Endpoint}" FontFamily="Consolas" Margin="0,8,0,3" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Profile.Endpoint}" ToolTip="{Binding Profile.Endpoint}" FontFamily="Consolas" Margin="0,5,0,2" TextTrimming="CharacterEllipsis"/>
         <TextBlock TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
          <TextBlock.Style>
           <Style TargetType="TextBlock">
@@ -233,7 +316,12 @@
       </DataTemplate>
      </ListBox.ItemTemplate>
     </ListBox>
-    <StackPanel Grid.Row="4" Margin="0,12,0,0">
+    <StackPanel Grid.Row="3" Margin="0,12,0,0">
+     <StackPanel.Resources>
+      <Style TargetType="Grid"><Style.Triggers>
+       <DataTrigger Binding="{Binding SelectedMachine}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+      </Style.Triggers></Style>
+     </StackPanel.Resources>
      <Grid Visibility="{Binding BasicMode, Converter={StaticResource ShowWhenTrue}}">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <Button Content="Edit" Command="{Binding EditMachineCommand}" AutomationProperties.Name="Edit machine" Style="{StaticResource PaneAction}" Margin="0"/>
@@ -249,20 +337,85 @@
     </StackPanel>
    </Grid>
    </Grid>
-   <GridSplitter x:Name="MachineSplitter" Grid.Column="1" Style="{StaticResource PaneDivider}" ResizeDirection="Columns" Cursor="SizeWE" AutomationProperties.Name="Resize machine list"/>
+   <GridSplitter x:Name="MachineSplitter" Grid.Column="1" ResizeDirection="Columns" Cursor="SizeWE" AutomationProperties.Name="Resize machine list">
+    <GridSplitter.Style>
+     <Style TargetType="GridSplitter" BasedOn="{StaticResource PaneDivider}"><Style.Triggers>
+      <DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+     </Style.Triggers></Style>
+    </GridSplitter.Style>
+   </GridSplitter>
+   <Border x:Name="MachinePrompt" Background="{DynamicResource Surface}" Margin="0,0,18,0" Padding="18"
+           CornerRadius="7" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+    <Border.Style>
+     <Style TargetType="Border">
+      <Setter Property="Visibility" Value="Collapsed"/>
+      <Setter Property="Grid.Column" Value="2"/>
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding SelectedMachine}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+       <DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="Grid.Column" Value="0"/><Setter Property="Grid.ColumnSpan" Value="3"/></DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </Border.Style>
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+     <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}" Width="48" Height="48" Margin="0,0,0,14"/>
+     <StackPanel>
+      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+       <DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </Style.Triggers></Style></StackPanel.Style>
+      <TextBlock Text="Select a machine" FontWeight="SemiBold" FontSize="21" TextAlignment="Center"/>
+      <TextBlock Text="Choose a machine to see its files and transfer options." Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,18"/>
+      <Button Content="Show machines" HorizontalAlignment="Center" Style="{StaticResource PrimaryButton}" Click="FindMachine" Margin="0"/>
+     </StackPanel>
+     <StackPanel>
+      <StackPanel.Style><Style TargetType="StackPanel">
+       <Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers><DataTrigger Binding="{Binding Machines.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+      </Style></StackPanel.Style>
+      <TextBlock Text="Add your first machine" FontWeight="SemiBold" FontSize="21" TextAlignment="Center"/>
+      <TextBlock Text="Create a profile or import saved profiles from another PC." Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,18"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+       <Button Content="Add machine" Style="{StaticResource PrimaryButton}" Command="{Binding AddMachineCommand}"/>
+       <Button Content="Import profiles…" Command="{Binding ImportProfilesCommand}" Margin="0"/>
+      </StackPanel>
+      <Button Content="Add simulator profile" Command="{Binding AddSimulatorCommand}" Style="{StaticResource ToolbarButton}" HorizontalAlignment="Center"
+              Margin="0,8,0,0" Visibility="{Binding AdvancedMode, Converter={StaticResource ShowWhenTrue}}"/>
+     </StackPanel>
+    </StackPanel>
+   </Border>
    <ScrollViewer x:Name="DashboardScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,18,0">
+    <ScrollViewer.Style>
+     <Style TargetType="ScrollViewer">
+      <Style.Triggers><DataTrigger Binding="{Binding SelectedMachine}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+     </Style>
+    </ScrollViewer.Style>
    <Grid x:Name="TransferPane" Height="{Binding ViewportHeight, ElementName=DashboardScroll}" MinHeight="460" SizeChanged="OnLayoutSizeChanged">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Border x:Name="TransferHeader" SizeChanged="OnLayoutSizeChanged" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="7" Padding="14,11" Margin="0,0,0,10">
-     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border x:Name="TransferHeader" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="7" Padding="14,10" Margin="0,0,0,8">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid>
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-       <StackPanel x:Name="ActiveMachineTitle" Margin="0,0,10,0">
-        <TextBlock Text="{Binding SelectedMachine.Profile.Name, FallbackValue=Select a machine}" ToolTip="{Binding SelectedMachine.Profile.Name}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Text="{Binding SelectedMachine.Profile.ConnectionLabel}" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedMachine.Profile.ConnectionLabel}"/>
-       </StackPanel>
-       <WrapPanel x:Name="ConnectionActions" Grid.Column="1" VerticalAlignment="Center">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <WrapPanel x:Name="MachineHeading" VerticalAlignment="Center">
+        <TextBlock Text="{Binding SelectedMachine.Profile.Name, FallbackValue=Select a machine}" FontSize="21" FontWeight="SemiBold"
+                   MaxWidth="{Binding ActualWidth, ElementName=MachineHeading}" TextWrapping="Wrap" Margin="0,0,12,0" VerticalAlignment="Center"/>
+        <Border Padding="9,3" CornerRadius="12" VerticalAlignment="Center" Background="{DynamicResource Background}"
+                ToolTip="Connection status does not confirm CNC readiness.">
+         <Border.Style>
+          <Style TargetType="Border">
+           <Setter Property="TextElement.Foreground" Value="{DynamicResource Disconnected}"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding SelectedMachine}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding SelectedMachine.IsConnected}" Value="True"><Setter Property="TextElement.Foreground" Value="{DynamicResource Connected}"/></DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </Border.Style>
+         <StackPanel Orientation="Horizontal">
+          <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{Binding Foreground, ElementName=ConnectionStatus}"/>
+          <TextBlock x:Name="ConnectionStatus" Text="{Binding SelectedMachine.Status}" MaxWidth="172" TextWrapping="Wrap" FontWeight="SemiBold"/>
+         </StackPanel>
+        </Border>
+       </WrapPanel>
+       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
         <Button Content="Connect" Command="{Binding ConnectCommand}" Foreground="{DynamicResource ConnectionActionText}" Background="{DynamicResource Connected}" FontWeight="SemiBold" Margin="0">
          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PaneAction}">
           <Setter Property="Visibility" Value="Collapsed"/>
@@ -281,33 +434,17 @@
         <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Style="{StaticResource PaneAction}" Margin="0" FontWeight="SemiBold"
                 Foreground="{DynamicResource ConnectionActionText}" Background="{DynamicResource Disconnected}"
                 Visibility="{Binding SelectedMachine.IsConnected, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
-       </WrapPanel>
+       </StackPanel>
       </Grid>
-      <WrapPanel Grid.Row="1" Margin="0,9,0,6">
-       <Border Background="{DynamicResource Background}" Margin="0,0,14,0" Padding="8,4" CornerRadius="4" BorderThickness="1">
-        <Border.Style><Style TargetType="Border">
-         <Setter Property="BorderBrush" Value="{DynamicResource Disconnected}"/>
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding SelectedMachine}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-          <DataTrigger Binding="{Binding SelectedMachine.IsConnected}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Connected}"/></DataTrigger>
-         </Style.Triggers>
-        </Style></Border.Style>
-        <StackPanel Orientation="Horizontal">
-         <StackPanel.Resources>
-          <Style TargetType="TextBlock">
-           <Setter Property="Foreground" Value="{DynamicResource Disconnected}"/>
-           <Style.Triggers><DataTrigger Binding="{Binding SelectedMachine.IsConnected}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Connected}"/></DataTrigger></Style.Triggers>
-          </Style>
-         </StackPanel.Resources>
-         <TextBlock Text="●" Margin="0,0,6,0"/>
-         <TextBlock Text="{Binding SelectedMachine.Status}" FontWeight="SemiBold"/>
-        </StackPanel>
-       </Border>
-       <TextBlock Text="{Binding SelectedMachine.Profile.Endpoint}" ToolTip="{Binding SelectedMachine.Profile.Endpoint}" MaxWidth="250" TextTrimming="CharacterEllipsis" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,5,14,0"/>
-       <TextBlock Text="{Binding SelectedMachine.Profile.Framing}" Visibility="{Binding SelectedMachine.Profile.UsesSerialFraming, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" Margin="0,5,14,0"/>
-       <TextBlock Text="{Binding SelectedMachine.Owner}" Foreground="{DynamicResource Muted}" Margin="0,5,0,0"/>
+      <WrapPanel Grid.Row="1" Margin="0,3,0,0" TextElement.Foreground="{DynamicResource Muted}">
+       <TextBlock Text="{Binding SelectedMachine.Profile.ConnectionLabel}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+       <TextBlock Text="{Binding SelectedMachine.Profile.Endpoint}" ToolTip="{Binding SelectedMachine.Profile.Endpoint}" MaxWidth="270" TextTrimming="CharacterEllipsis" FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,16,0"/>
+       <TextBlock Text="{Binding SelectedMachine.Profile.Framing}" Visibility="{Binding SelectedMachine.Profile.UsesSerialFraming, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}" FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,16,0"/>
+       <TextBlock Text="{Binding SelectedMachine.HeaderOwner}" VerticalAlignment="Center" TextWrapping="Wrap"/>
       </WrapPanel>
-      <TextBlock Grid.Row="2" Text="{Binding SelectedMachine.Detail}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
+      <TextBlock Grid.Row="2" Text="{Binding SelectedMachine.HeaderDetail, FallbackValue=''}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,6,0,0">
+       <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style>
+      </TextBlock>
       <Border Grid.Row="3" Margin="0,10,0,0" Padding="12,8" BorderThickness="2,1,1,1" CornerRadius="5" BorderBrush="{DynamicResource Warning}"
               Background="{DynamicResource SurfaceRaised}" Visibility="{Binding SelectedMachine.ShowInterruption, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}">
        <DockPanel LastChildFill="True">
@@ -339,27 +476,47 @@
      <StackPanel Margin="4,0,6,5"><TextBlock Text="Estimated serial backlog" Style="{StaticResource MutedText}"/><TextBlock Text="{Binding BacklogSummary}" FontSize="15" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
      <StackPanel Margin="4,0,6,5"><TextBlock Text="CNC acknowledgment" Style="{StaticResource MutedText}"/><TextBlock Text="Unavailable" FontSize="15" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
     </UniformGrid>
-    <TabControl x:Name="WorkspaceTabs" Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
+    <TabControl x:Name="WorkspaceTabs" Grid.Row="2" SelectedIndex="{Binding SelectedTab}" Padding="14,11">
      <TabControl.ItemContainerStyle>
-      <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}"><Setter Property="Padding" Value="7,8"/></Style>
+      <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+       <Setter Property="Padding" Value="12,8"/>
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding Tag, ElementName=WorkspaceTabs}" Value="Compact">
+         <Setter Property="FontSize" Value="12"/><Setter Property="Padding" Value="5,7"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
      </TabControl.ItemContainerStyle>
      <TabItem Header="Program &amp; transfer"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="ProgramBodyRow" Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <StackPanel x:Name="ProgramToolbar" SizeChanged="OnLayoutSizeChanged" Margin="0,0,0,9">
-       <DockPanel Margin="0,0,0,7">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-         <Button Content="Open program…" Command="{Binding ChooseProgramCommand}" Style="{StaticResource PaneAction}" ToolTip="Open a PC program (Ctrl+O)"/>
+      <Grid x:Name="ProgramToolbar" SizeChanged="OnLayoutSizeChanged" Margin="0,0,0,8">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <StackPanel x:Name="ProgramHeading" Margin="0,0,10,0" VerticalAlignment="Center">
+        <StackPanel Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock Text="PC program" Foreground="{DynamicResource Muted}" FontSize="12"/>
+          <TextBlock Text="·  Edited copy" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,0"
+                     Visibility="{Binding ProgramHasEdits, Converter={StaticResource ShowWhenTrue}}"/>
+         </StackPanel>
+         <TextBlock Text="{Binding ProgramFileLabel}" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold" ToolTip="{Binding ProgramPath}"/>
+        </StackPanel>
+        <StackPanel Visibility="{Binding ShowingCncPreview, Converter={StaticResource ShowWhenTrue}}">
+         <TextBlock Text="CNC preview" Foreground="{DynamicResource Muted}" FontSize="12"/>
+         <TextBlock Text="{Binding CncPreviewStatus}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold"/>
+        </StackPanel>
+       </StackPanel>
+       <StackPanel x:Name="ProgramActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Content="Open program…" Command="{Binding ChooseProgramCommand}" Style="{StaticResource PaneAction}" ToolTip="Open a PC program (Ctrl+O)"/>
+        <StackPanel Style="{StaticResource PcDocumentActions}">
          <Button Content="Edit program" Click="OpenProgramEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
                  ToolTip="Open the PC program in the full editor"/>
          <Button Content="Pop out" Click="OpenPopoutEditor" IsEnabled="{Binding CanEditProgram}" Style="{StaticResource PaneAction}"
-                 Margin="0" ToolTip="Open the PC program in a separate editor window"/>
+                 ToolTip="Open the PC program in a separate editor window"/>
         </StackPanel>
-        <StackPanel VerticalAlignment="Center">
-         <TextBlock Text="PC program" Foreground="{DynamicResource Muted}" FontSize="11"/>
-         <TextBlock Text="{Binding ProgramFileLabel}" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold" ToolTip="{Binding ProgramPath}"/>
-        </StackPanel>
-       </DockPanel>
-       <DockPanel LastChildFill="False">
-        <Button DockPanel.Dock="Right" Content="View ▾" Click="ShowWorkspaceMenu" Style="{StaticResource PaneAction}" Margin="0"
+        <Button Content="Back to PC program" Click="ShowProgramEditor" Style="{StaticResource PaneAction}"
+                Visibility="{Binding ShowingCncPreview, Converter={StaticResource ShowWhenTrue}}"/>
+       </StackPanel>
+        <Button x:Name="ProgramViewButton" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Content="View ▾" Click="ShowWorkspaceMenu" Style="{StaticResource PaneAction}" Margin="0"
                 Tag="{Binding RelativeSource={RelativeSource AncestorType=local:MainWindow}}">
          <Button.ContextMenu>
           <ContextMenu Style="{StaticResource WorkspaceMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
@@ -381,9 +538,8 @@
           </ContextMenu>
          </Button.ContextMenu>
         </Button>
-        <StackPanel Orientation="Horizontal">
-         <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasSelectedProgram}"
-                     Visibility="{Binding ShowingPcProgram, Converter={StaticResource ShowWhenTrue}}" Margin="0,0,9,0">
+       <StackPanel x:Name="ProgramTools" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="9,0,6,0">
+         <StackPanel Style="{StaticResource PcDocumentActions}" Margin="0,0,9,0">
           <Grid Margin="0,0,5,0">
            <TextBox x:Name="JumpLine" Width="57" MaxLength="8" AutomationProperties.Name="Line number" ToolTip="Line number (Ctrl+G from the editor)" PreviewKeyDown="OnJumpLineKeyDown"/>
            <TextBlock Text="Line">
@@ -393,9 +549,8 @@
           <Button Content="Go to line" Click="JumpToLine" Style="{StaticResource PaneAction}" Margin="0"/>
          </StackPanel>
          <ComboBox x:Name="EditorZoom" Width="74" MinHeight="34" SelectionChanged="OnEditorZoomChanged" ToolTip="Editor text zoom" AutomationProperties.Name="Editor text zoom"/>
-        </StackPanel>
-       </DockPanel>
-      </StackPanel>
+       </StackPanel>
+      </Grid>
       <Grid x:Name="CncWorkspace" Grid.Row="1" SizeChanged="OnLayoutSizeChanged">
        <Grid x:Name="NativeProgramBrowser">
         <Grid.RowDefinitions>
@@ -463,18 +618,17 @@
            </MultiDataTrigger></Style.Triggers>
           </Style>
          </Border.Style>
-         <TextBlock VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
-                    Text="Open a PC program or drop a file here." Style="{StaticResource MutedText}"/>
+         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+          <Path Data="M1,5 H13 L17,9 H34 V14 H8 L3,30 H1 Z M3,30 L8,14 H39 L34,30 Z" Stroke="{DynamicResource Accent}"
+                StrokeLineJoin="Round" StrokeThickness="1.8" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+          <Button Content="Choose program…" Command="{Binding ChooseProgramCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0"/>
+          <TextBlock Text="or drop a file here" Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,0"/>
+         </StackPanel>
         </Border>
         <Grid Visibility="{Binding ShowingCncPreview, Converter={StaticResource ShowWhenTrue}}">
          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-         <DockPanel Margin="0,0,0,6">
-          <Button DockPanel.Dock="Right" Content="Back to PC program" Click="ShowProgramEditor" Style="{StaticResource PaneAction}" Margin="8,0,0,0"/>
-          <StackPanel VerticalAlignment="Center">
-           <TextBlock Text="{Binding CncPreviewStatus}" TextWrapping="Wrap"/>
-           <TextBlock Text="{Binding SelectedCncEntry.Comment}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedCncEntry.Comment}"/>
-          </StackPanel>
-         </DockPanel>
+         <TextBlock Text="{Binding SelectedCncEntry.Comment}" Style="{StaticResource MutedText}" TextWrapping="NoWrap"
+                    TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedCncEntry.Comment}" Margin="0,0,0,6"/>
          <local:GCodeEditor x:Name="RemotePreview" Grid.Row="1" Style="{StaticResource ProgramCodeEditor}"
                    ProgramText="{Binding CncPreview, Mode=OneWay}" IsReadOnly="True"
                    FontSize="{Binding EditorFontSize, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
@@ -731,18 +885,33 @@
      <Button x:Name="CancelTransferButton" Content="Cancel" Command="{Binding CancelCommand}"
              Visibility="{Binding SelectedMachine.Busy, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"
              MinHeight="36" VerticalAlignment="Center" ToolTip="Cancel the active operation (Esc)"/>
-     <Button x:Name="SendProgramButton" Content="Send program" Style="{StaticResource PrimaryButton}"
-             Command="{Binding SendCommand}" FontSize="17" MinWidth="165" MinHeight="48" Padding="20,9" ToolTip="Send the open PC program (Ctrl+Enter)" Margin="0"/>
+     <Button x:Name="SendProgramButton" AutomationProperties.Name="Send program" Style="{StaticResource PrimaryButton}"
+             Command="{Binding SendCommand}" FontSize="17" MinWidth="165" MinHeight="48" Padding="20,9" ToolTip="Send the open PC program (Ctrl+Enter)" Margin="0">
+      <StackPanel Orientation="Horizontal">
+       <Path Data="M1,1 L19,9 L1,17 L4,9 Z M4,9 H12" Stroke="{DynamicResource AccentText}" StrokeThickness="1.7"
+             StrokeLineJoin="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,10,0"/>
+       <TextBlock Text="Send program"/>
+      </StackPanel>
+     </Button>
     </StackPanel>
     <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedMachine.Percent, StringFormat={}{0:0}%}" FontSize="15" FontWeight="SemiBold"
+                 Foreground="{DynamicResource Accent}" Margin="10,0,0,0" ToolTip="Local transfer progress"
+                 Visibility="{Binding SelectedMachine.HasActiveProgram, Converter={StaticResource ShowWhenTrue}, FallbackValue=Collapsed}"/>
      <TextBlock Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedMachine.Profile.Name}">
       <TextBlock.Style><Style TargetType="TextBlock">
        <Setter Property="Text" Value="{Binding SelectedMachine.Profile.Name, StringFormat='Send to {0}', FallbackValue='Select a machine'}"/>
-       <Style.Triggers><DataTrigger Binding="{Binding SelectedMachine.HasActiveProgram}" Value="True">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding ShowingCncPreview}" Value="True">
+         <Setter Property="Text" Value="{Binding SelectedMachine.Profile.Name, StringFormat='Send PC copy to {0}'}"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding SelectedMachine.HasActiveProgram}" Value="True">
         <Setter Property="Text" Value="{Binding SelectedMachine.Profile.Name, StringFormat='Transfer on {0}'}"/>
        </DataTrigger></Style.Triggers>
       </Style></TextBlock.Style>
      </TextBlock>
+     </DockPanel>
      <TextBlock FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
                 ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
       <TextBlock.Style><Style TargetType="TextBlock">
